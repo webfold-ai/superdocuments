@@ -201,23 +201,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "calamine"
-version = "0.36.1"
-source = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147#ea1dbe5714a3923136c1dd61e3e4ae4051e13147"
-dependencies = [
- "apeiron",
- "atoi_simd",
- "byteorder",
- "codepage",
- "encoding_rs",
- "fast-float2",
- "log",
- "quick-xml",
- "serde",
- "zip",
-]
-
-[[package]]
 name = "candle-core"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2082,6 +2065,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sheetfold"
+version = "0.36.1"
+source = "git+https://github.com/webfold-ai/superdocuments?rev=4f27af682010d0dc8b1149c123d2da857ff597bd#4f27af682010d0dc8b1149c123d2da857ff597bd"
+dependencies = [
+ "apeiron",
+ "atoi_simd",
+ "byteorder",
+ "codepage",
+ "encoding_rs",
+ "fast-float2",
+ "log",
+ "quick-xml",
+ "serde",
+ "zip",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2160,14 +2160,14 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superdocuments"
 version = "0.9.1"
-source = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147#ea1dbe5714a3923136c1dd61e3e4ae4051e13147"
+source = "git+https://github.com/webfold-ai/superdocuments?rev=4f27af682010d0dc8b1149c123d2da857ff597bd#4f27af682010d0dc8b1149c123d2da857ff597bd"
 dependencies = [
  "apeiron",
- "calamine",
  "encoding_rs",
  "quick-xml",
  "serde",
  "serde_json",
+ "sheetfold",
  "wirefold",
  "zip",
 ]
@@ -2968,11 +2968,3 @@ dependencies = [
  "log",
  "simd-adler32",
 ]
-
-[[patch.unused]]
-name = "guardfold"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "modelfold"
-version = "0.1.0"
