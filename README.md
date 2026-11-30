@@ -2,6 +2,8 @@
 
 # superdocuments
 
+![superdocuments](assets/social-card.png)
+
 **A Rust library that converts DOCX, PPTX, XLSX, EPUB, RTF, HTML, PDF text and other documents to Markdown or typed Rust data.**
 
 [![CI](https://github.com/webfold-ai/superdocuments/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/superdocuments/actions/workflows/ci.yml)
