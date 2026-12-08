@@ -31,8 +31,13 @@ glob = "0.3"
 sha2 = "0.10"
 env_logger = "0.11"
 serde_derive = "1.0"
+<<<<<<< ours
 rstest = { version = "0.26", default-features = false }
 criterion = { version = "0.8", features = ["html_reports"] }
+=======
+rstest = { version = "0.29", default-features = false }
+criterion = { version = "0.7", features = ["html_reports"] }
+>>>>>>> theirs
 
 [[bench]]
 name = "basic"
