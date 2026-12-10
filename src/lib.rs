@@ -6,6 +6,8 @@ pub mod ast;
 pub mod bibtex;
 pub mod citeproc;
 pub mod doc;
+#[cfg(feature = "docling")]
+pub mod docling;
 pub mod document;
 pub mod epub;
 pub mod graph;

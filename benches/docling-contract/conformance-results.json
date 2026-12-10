@@ -1,0 +1,90 @@
+[
+  {
+    "format": "docling fixture",
+    "fixture": "docling-probe.json",
+    "errors": 0,
+    "diff_rate": null,
+    "doctags": "<doctag><section_header_level_1>Heading one</section_header_level_1>"
+  },
+  {
+    "format": "PDF",
+    "fixture": "borderless-table.pdf",
+    "errors": 0,
+    "diff_rate": 0.497,
+    "direct_chars": 336,
+    "docling_chars": 495,
+    "doctags_chars": 733
+  },
+  {
+    "format": "DOCX",
+    "fixture": "office/basic.docx",
+    "errors": 0,
+    "diff_rate": 0.2731,
+    "direct_chars": 262,
+    "docling_chars": 269,
+    "doctags_chars": 518
+  },
+  {
+    "format": "PPTX",
+    "fixture": "office/basic.pptx",
+    "errors": 0,
+    "diff_rate": 0.1096,
+    "direct_chars": 141,
+    "docling_chars": 151,
+    "doctags_chars": 365
+  },
+  {
+    "format": "XLSX",
+    "fixture": "office/basic.xlsx",
+    "errors": 0,
+    "diff_rate": 0.2885,
+    "direct_chars": 194,
+    "docling_chars": 222,
+    "doctags_chars": 350
+  },
+  {
+    "format": "ODS",
+    "fixture": "office/basic.ods",
+    "errors": 0,
+    "diff_rate": 0.2885,
+    "direct_chars": 194,
+    "docling_chars": 222,
+    "doctags_chars": 350
+  },
+  {
+    "format": "ODT",
+    "fixture": "office/basic.odt",
+    "errors": 0,
+    "diff_rate": 0.2036,
+    "direct_chars": 251,
+    "docling_chars": 299,
+    "doctags_chars": 569
+  },
+  {
+    "format": "EPUB",
+    "fixture": "office/epub-percent-href.epub",
+    "errors": 0,
+    "diff_rate": 0.2361,
+    "direct_chars": 87,
+    "docling_chars": 57,
+    "doctags_chars": 193
+  },
+  {
+    "format": "RTF",
+    "fixture": "office/rich.rtf",
+    "errors": 0,
+    "diff_rate": 0.1762,
+    "direct_chars": 211,
+    "docling_chars": 192,
+    "doctags_chars": 428
+  },
+  {
+    "format": "LaTeX",
+    "fixture": "latex/article-basic.tex",
+    "errors": 0,
+    "diff_rate": 0.2275,
+    "direct_chars": 517,
+    "docling_chars": 340,
+    "doctags_chars": 616
+  }
+]
