@@ -43,6 +43,10 @@ cd superdocuments
 cargo run --example sd_convert -- tests/fixtures/office/basic.docx
 ```
 
+## DoclingDocument export
+
+A superdocuments document validates as a DoclingDocument 1.13.0 against docling-core 2.110.0: `python3 benches/docling-contract/conformance.py --binary target/debug/examples/docling_export`. The `docling` feature (on by default) adds `docling::convert_path`/`convert_bytes`, `DoclingDocument::export_to_doctags`, and the Rust types generated from the committed schema; `--no-default-features` builds without it. The schema, its provenance and the measured per-format receipt are in [`benches/docling-contract/`](benches/docling-contract/README.md).
+
 ## Why one crate for this
 
 Document conversion in an agent or RAG pipeline usually means one of three shapes, each with a cost:

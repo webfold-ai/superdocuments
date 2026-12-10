@@ -16,7 +16,11 @@ license = "Apache-2.0"
 description = "Ptyktos shared document parsing and conversion APIs"
 
 [features]
-default = []
+default = ["docling"]
+# The DoclingDocument contract (types generated from the committed schema, the
+# exporter and the Doctags writer). It has no dependencies of its own: serde and
+# serde_json are already required. `--no-default-features` builds without it.
+docling = []
 framefold = ["dep:framefold"]
 framefold-js = ["framefold", "framefold/js"]
 # Re-exports the Transcode image/audio/video codecs as `superdocuments::media_codecs`.
