@@ -180,8 +180,7 @@ mod tests {
     #[test]
     fn reads_a_cue_with_settings() {
         let transcript =
-            parse(b"WEBVTT\n\n00:00:01.000 --> 00:00:03.500 align:start\nHello\nworld\n")
-                .unwrap();
+            parse(b"WEBVTT\n\n00:00:01.000 --> 00:00:03.500 align:start\nHello\nworld\n").unwrap();
         assert_eq!(transcript.cues.len(), 1);
         assert_eq!(transcript.cues[0].start, "00:00:01.000");
         assert_eq!(transcript.cues[0].end, "00:00:03.500");

@@ -552,9 +552,18 @@ mod tests {
         assert_eq!(email.body, "Hello, world!");
         let markdown = email.to_markdown();
         assert!(markdown.starts_with("# Hello\n"), "{markdown}");
-        assert!(markdown.contains("- **From:** Alice <alice@example.com>"), "{markdown}");
-        assert!(markdown.contains("- **To:** Bob <bob@example.com>"), "{markdown}");
-        assert!(markdown.contains("- **Date:** Wed, 10 Dec 2026 10:00:00 +0000"), "{markdown}");
+        assert!(
+            markdown.contains("- **From:** Alice <alice@example.com>"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("- **To:** Bob <bob@example.com>"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("- **Date:** Wed, 10 Dec 2026 10:00:00 +0000"),
+            "{markdown}"
+        );
     }
 
     #[test]
@@ -602,7 +611,10 @@ mod tests {
             }]
         );
         let markdown = email.to_markdown();
-        assert!(markdown.contains("- report.pdf (application/pdf, 8 bytes)"), "{markdown}");
+        assert!(
+            markdown.contains("- report.pdf (application/pdf, 8 bytes)"),
+            "{markdown}"
+        );
     }
 
     #[test]
@@ -629,6 +641,9 @@ mod tests {
 
     #[test]
     fn adjacent_encoded_words_join_without_a_space() {
-        assert_eq!(decode_encoded_words("=?UTF-8?B?Y2Fm?= =?UTF-8?B?w6k=?="), "café");
+        assert_eq!(
+            decode_encoded_words("=?UTF-8?B?Y2Fm?= =?UTF-8?B?w6k=?="),
+            "café"
+        );
     }
 }

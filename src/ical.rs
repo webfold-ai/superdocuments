@@ -110,12 +110,7 @@ impl Component {
             if child.kind == "VALARM" {
                 let action = child.text("ACTION").unwrap_or_default();
                 let trigger = child.text("TRIGGER").unwrap_or_default();
-                let _ = writeln!(
-                    out,
-                    "- **Reminder:** {} {}",
-                    action.trim(),
-                    trigger.trim()
-                );
+                let _ = writeln!(out, "- **Reminder:** {} {}", action.trim(), trigger.trim());
             }
         }
         out.push('\n');
@@ -146,7 +141,9 @@ pub fn parse(data: &[u8]) -> Result<Calendar, String> {
             saw_begin = true;
             components += 1;
             if components > MAX_COMPONENTS {
-                return Err(format!("iCalendar input has more than {MAX_COMPONENTS} components"));
+                return Err(format!(
+                    "iCalendar input has more than {MAX_COMPONENTS} components"
+                ));
             }
             if stack.len() >= MAX_DEPTH {
                 return Err(format!("iCalendar nesting deeper than {MAX_DEPTH}"));
@@ -180,9 +177,9 @@ pub fn parse(data: &[u8]) -> Result<Calendar, String> {
                 ));
             }
         } else if let Some(property) = parse_line(line) {
-            let top = stack.last_mut().ok_or_else(|| {
-                format!("line {}: property outside a component", index + 1)
-            })?;
+            let top = stack
+                .last_mut()
+                .ok_or_else(|| format!("line {}: property outside a component", index + 1))?;
             top.properties.push(property);
         }
     }
@@ -271,14 +268,12 @@ fn parse_line(line: &str) -> Option<Property> {
     }
     let params = pieces
         .filter_map(|piece| {
-            piece
-                .split_once('=')
-                .map(|(key, value)| {
-                    (
-                        key.trim().to_ascii_uppercase(),
-                        value.trim().trim_matches('"').to_string(),
-                    )
-                })
+            piece.split_once('=').map(|(key, value)| {
+                (
+                    key.trim().to_ascii_uppercase(),
+                    value.trim().trim_matches('"').to_string(),
+                )
+            })
         })
         .collect();
     Some(Property {
@@ -375,11 +370,23 @@ END:VCALENDAR\r\n";
         assert_eq!(event.kind, "VEVENT");
         let markdown = calendar.to_markdown();
         assert!(markdown.contains("## Event: Review, round 2"), "{markdown}");
-        assert!(markdown.contains("**Start:** 20261210T100000 (Australia/Hobart)"), "{markdown}");
-        assert!(markdown.contains("**End:** 20261210T110000 (Australia/Hobart)"), "{markdown}");
+        assert!(
+            markdown.contains("**Start:** 20261210T100000 (Australia/Hobart)"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("**End:** 20261210T110000 (Australia/Hobart)"),
+            "{markdown}"
+        );
         assert!(markdown.contains("**Location:** Room 1"), "{markdown}");
-        assert!(markdown.contains("**Organizer:** a@example.com"), "{markdown}");
-        assert!(markdown.contains("**Attendee:** b@example.com"), "{markdown}");
+        assert!(
+            markdown.contains("**Organizer:** a@example.com"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("**Attendee:** b@example.com"),
+            "{markdown}"
+        );
         assert!(markdown.contains("First line\nSecond line"), "{markdown}");
     }
 
@@ -387,7 +394,10 @@ END:VCALENDAR\r\n";
     fn unfolds_continuation_lines() {
         let data = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:A very long\r\n  summary\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         let calendar = parse(data.as_bytes()).unwrap();
-        assert_eq!(calendar.components[0].text("SUMMARY").unwrap(), "A very long summary");
+        assert_eq!(
+            calendar.components[0].text("SUMMARY").unwrap(),
+            "A very long summary"
+        );
     }
 
     #[test]
@@ -405,7 +415,10 @@ END:VCALENDAR\r\n";
         let markdown = to_markdown(data.as_bytes()).unwrap();
         assert!(markdown.contains("## Event: One"));
         assert!(markdown.contains("## Event: Two"));
-        assert!(markdown.contains("**Reminder:** DISPLAY -PT15M"), "{markdown}");
+        assert!(
+            markdown.contains("**Reminder:** DISPLAY -PT15M"),
+            "{markdown}"
+        );
     }
 
     #[test]
@@ -429,7 +442,10 @@ END:VCALENDAR\r\n";
         let calendar = parse(data.as_bytes()).unwrap();
         let attendee = &calendar.components[0].properties[1];
         assert_eq!(attendee.name, "ATTENDEE");
-        assert_eq!(attendee.params[0], ("CN".to_string(), "Doe; John".to_string()));
+        assert_eq!(
+            attendee.params[0],
+            ("CN".to_string(), "Doe; John".to_string())
+        );
         assert_eq!(attendee.value, "mailto:j@example.com");
     }
 }
