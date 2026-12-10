@@ -977,6 +977,9 @@ pub fn convert_bytes(extension: &str, data: &[u8]) -> Result<String, String> {
         }
         "html" | "htm" | "xhtml" => Ok(crate::html::reader::to_markdown_document(data)),
         "rst" | "rest" => Ok(crate::rst::to_markdown(data)),
+        "vtt" | "webvtt" => crate::webvtt::to_markdown(data),
+        "ics" | "ical" | "icalendar" | "ifb" => crate::ical::to_markdown(data),
+        "eml" => crate::email::to_markdown(data),
         "txt" | "md" | "markdown" => Ok(String::from_utf8_lossy(data).into_owned()),
         "tex" | "latex" | "ltx" => latex(data),
         "bib" | "bibtex" => bib(data),
@@ -1138,6 +1141,12 @@ pub enum DocFormat {
     ArxivSource = 16,
     /// Legacy Word binary (`doc`, `dot`).
     Doc = 17,
+    /// WebVTT subtitles and transcripts (`vtt`, `webvtt`).
+    WebVtt = 18,
+    /// iCalendar (`ics`, `ical`, `icalendar`, `ifb`).
+    ICal = 19,
+    /// MIME email (`eml`).
+    Email = 20,
 }
 
 impl DocFormat {
@@ -1161,6 +1170,9 @@ impl DocFormat {
             "mml" | "mathml" => Some(Self::MathMl),
             "gz" | "tgz" | "tar" => Some(Self::ArxivSource),
             "doc" | "dot" => Some(Self::Doc),
+            "vtt" | "webvtt" => Some(Self::WebVtt),
+            "ics" | "ical" | "icalendar" | "ifb" => Some(Self::ICal),
+            "eml" => Some(Self::Email),
             _ => None,
         }
     }

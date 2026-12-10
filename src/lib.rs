@@ -9,9 +9,11 @@ pub mod doc;
 #[cfg(feature = "docling")]
 pub mod docling;
 pub mod document;
+pub mod email;
 pub mod epub;
 pub mod graph;
 pub mod html;
+pub mod ical;
 pub mod latex;
 pub mod markdown;
 pub mod mathml;
@@ -24,6 +26,7 @@ pub mod pdf;
 pub mod rst;
 pub mod rtf;
 pub mod tex_text;
+pub mod webvtt;
 pub mod xlsx;
 pub(crate) mod xmltree;
 
