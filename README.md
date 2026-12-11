@@ -107,7 +107,7 @@ Full detail — what each path reads, what comes out, the evidence behind each c
 
 ## Dependencies
 
-Some dependencies are git repositories rather than crates.io packages. A clean build needs access to them; Cargo resolves optional dependencies into `Cargo.lock`, so `framefold` and `transcode` must be reachable even when their features are off.
+Some dependencies are git repositories rather than crates.io packages. A clean build needs access to them; Cargo resolves optional dependencies into `Cargo.lock`, so `transcode` must be reachable even when `images` is off.
 
 | Dependency | Source | Pinned revision or version | Required or feature-gated | Purpose |
 |---|---|---|---|---|
@@ -115,10 +115,9 @@ Some dependencies are git repositories rather than crates.io packages. A clean b
 | `zip` | crates.io | `9` (`deflate` only) | Required | ZIP containers |
 | `encoding_rs` | crates.io | `0.8` | Required | Code pages for RTF escapes (`src/rtf/charset.rs`) |
 | `serde`, `serde_json` | crates.io | `1` | Required | Geometry types and JSON output in `pdf` and `graph` |
-| `wirefold` | git, `webfold-ai/wirefold` | rev `98df8bfb8051fb24ca43ce3ddc446641684ef8f9` | Required (`syntax` feature) | Syntax codec (YAML surface) for Markdown front matter |
+| `wirefold` | git, `webfold-ai/wirefold` | rev `c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7` | Required (`syntax` feature) | Syntax codec (YAML surface) for Markdown front matter |
 | `apeiron` | git, `webfold-ai/apeiron` | rev `1c3d4a1da565cde409f6f3cb343086aa6853eb9c` | Required | `apeiron::freq::Table` for the EPUB manifest index and the XLSX/XLSB path and relationship caches (zero-allocation `get_at(&str)`); `apeiron::map::hashtrinity::Table` is the hash map used by the cache, HTML extractor and PDF parser |
-| `framefold` | git (see `Cargo.toml` for the URL) | rev `263c8e15baf1f301b0b21defb23ce1343d9f11ab` | Feature `framefold` (and `framefold-js`) | Re-exported as `frame_renderer` |
-| `transcode` | git (see `Cargo.toml` for the URL) | rev `8e65c5afeb8adb9663511760b80e19156970207e` | Features `media-codecs`, `images` | Codec re-export as `media_codecs`; embedded PDF image decode and PNG encode |
+| `transcode` | git, `webfold-ai/transcode` | rev `8e65c5afeb8adb9663511760b80e19156970207e` | Feature `images` | Embedded PDF image decode and PNG encode |
 | `sheetfold` (local) | `sheetfold/` in this repository | version 0.36.1 | Required | Path dependency with default features off, for the legacy `.xls` reader (`document::xls`); see below |
 
 At run time, OCR needs the external `tesseract` program. It also used to need `pdftoppm` (Poppler, GPL); the OCR path now passes the page's own embedded image to Tesseract at native resolution instead, which is faster and more accurate, and keeps a GPL binary out of the pipeline. The legacy `pdf::to_markdown` adapter needs a `pdffold` executable (`PDFFOLD_BIN`, `PDFFOLD_MANIFEST` or `PATH`).
@@ -129,8 +128,6 @@ At run time, OCR needs the external `tesseract` program. It also used to need `p
 
 All are off by default.
 
-- `framefold`, `framefold-js`: the optional renderer, exposed as `superdocuments::frame_renderer`.
-- `media-codecs`: re-exports the Transcode codecs as `superdocuments::media_codecs`.
 - `images`: embedded-image extraction in the PDF parser.
 
 ## Scope and non-goals
