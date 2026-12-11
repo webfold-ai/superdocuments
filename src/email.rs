@@ -646,4 +646,27 @@ mod tests {
             "café"
         );
     }
+
+    #[test]
+    fn mutated_and_random_input_never_panics() {
+        let valid = b"From: a@example.com\r\nSubject: =?UTF-8?B?Y2Fmw6k=?=\r\nContent-Type: multipart/alternative; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nbody\r\n--b\r\nContent-Type: text/html\r\n\r\n<p>body</p>\r\n--b--\r\n";
+        for index in 0..valid.len() {
+            for mask in [0x01u8, 0x80, 0xff] {
+                let mut mutated = valid.to_vec();
+                mutated[index] ^= mask;
+                let _ = parse(&mutated);
+            }
+        }
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        for length in 0..256 {
+            let mut bytes = Vec::with_capacity(length);
+            for _ in 0..length {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                bytes.push(state as u8);
+            }
+            let _ = parse(&bytes);
+        }
+    }
 }

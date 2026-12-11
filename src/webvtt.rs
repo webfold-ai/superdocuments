@@ -243,4 +243,27 @@ mod tests {
         let error = parse(b"WEBVTT\n\nid\nextra\n00:00:00.000 --> 00:00:01.000\nHi\n").unwrap_err();
         assert!(error.contains("before its timing line"), "{error}");
     }
+
+    #[test]
+    fn mutated_and_random_input_never_panics() {
+        let valid = b"WEBVTT\n\nid\n00:00:01.000 --> 00:00:03.500 align:start\nHello\nworld\n\n00:00:04.000 --> 00:00:05.000\nBye\n";
+        for index in 0..valid.len() {
+            for mask in [0x01u8, 0x80, 0xff] {
+                let mut mutated = valid.to_vec();
+                mutated[index] ^= mask;
+                let _ = parse(&mutated);
+            }
+        }
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        for length in 0..256 {
+            let mut bytes = Vec::with_capacity(length);
+            for _ in 0..length {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                bytes.push(state as u8);
+            }
+            let _ = parse(&bytes);
+        }
+    }
 }

@@ -15,6 +15,9 @@ This file is a snapshot of the format guides published on the Webfold website, w
 | [OpenDocument](#opendocument) | ODT, ODP and ODS to Markdown, and the structure the reader drops. |
 | [EPUB](#epub) | EPUB books to Markdown, with two reading orders depending on the route. |
 | [Scientific sources](#scientific-sources) | LaTeX, BibTeX, arXiv source archives and MathML, read as structure. |
+| [WebVTT](#webvtt) | Subtitles and transcripts, read as cues. |
+| [iCalendar](#icalendar) | Calendar events, tasks, journals and free/busy, read as components. |
+| [Email](#email-eml) | MIME email, read for its body and attachment metadata. |
 
 ## PDF
 
@@ -559,3 +562,128 @@ superdocuments has readers for LaTeX source, BibTeX files, arXiv e-print archive
 - Webfold does not expose these readers. The CLI and MCP server do not call them, and the superdocuments revision Webfold pins (e0fb9a8, webfold/Cargo.toml:202) has none of the modules: src/latex, src/bibtex, src/arxiv_source and src/mathml.rs are all absent from it. They are merged in superdocuments (PR 23, merge 56ecac1).
 - webfold arxiv get fails for papers with no HTML rendition in this checkout. The PDF fallback calls convert_bytes("pdf"), which has no pdf arm, so the call returns an unsupported-extension error (webfold/src/arxiv/mod.rs:280; src/document.rs:126). The e-print is never used.
 - arXiv HTML formula cleanup changes TeX. finish() restores formulas and then runs clean_latex_artifacts over the whole text, which turns \\ into \ and collapses double spaces inside formulas as well as prose (webfold/src/arxiv/html.rs:30-32 and :149-152). Read from code and not run; the unit test covers prose residue only.
+
+## WebVTT
+
+WebVTT subtitle and transcript files (`.vtt`, `.webvtt`) are read into cues and written as a Markdown transcript. `NOTE`, `STYLE` and `REGION` blocks are metadata and are skipped; inline cue markup such as `<v Speaker>` is kept as text.
+
+### Reads
+
+- **The header and the blocks.** The first non-empty line must start with `WEBVTT`; a byte-order mark is accepted. Blocks are separated by blank lines. A block whose first line starts with `NOTE`, `STYLE` or `REGION` is skipped.
+- **The timing line.** `start --> end [settings]`, where each timestamp is `HH:MM:SS.mmm` or `MM:SS.mmm` (the milliseconds optional but, when present, three digits). Cue settings (`align:start`, `position:10%`, ...) are kept in `Cue::settings`. An optional identifier line may precede the timing.
+- **The cue text.** Every line after the timing line, joined with `\n` in `Cue::text`.
+
+### Produces
+
+- **`Transcript { cues: Vec<Cue> }`**, where a `Cue` carries `id`, `start`, `end`, `settings` and `text`.
+- **Markdown**: one paragraph per cue, `[start --> end] text`, with the cue's lines joined by a space. `Transcript::to_markdown` renders it.
+
+### How it works
+
+1. Decode as UTF-8 (lossy), strip a byte-order mark, and strip `\r` from every line.
+2. Require the `WEBVTT` header.
+3. Split the rest into blank-line-separated blocks; skip metadata blocks.
+4. Parse the timing line, validate both timestamps and keep the settings.
+5. Push the cue with its identifier and text.
+
+### Evidence
+
+| Claim | How we know | Where | Detail |
+|---|---|---|---|
+| A cue with settings is read and its lines are joined in Markdown. | test, run 2026-12-10 on the build box, passing | superdocuments/src/webvtt.rs (reads_a_cue_with_settings) | `align:start` lands in `Cue::settings`, and the two text lines render as one line. |
+| NOTE, STYLE and REGION blocks are skipped. | test, run 2026-12-10, passing | superdocuments/src/webvtt.rs (skips_note_style_and_region_blocks) | One cue survives three metadata blocks. |
+| A BOM and CRLF are accepted, and an identifier line is kept. | test, run 2026-12-10, passing | superdocuments/src/webvtt.rs (accepts_a_bom_and_crlf, keeps_the_cue_identifier) | |
+| A malformed timestamp is an error that names the cue. | test, run 2026-12-10, passing | superdocuments/src/webvtt.rs (rejects_a_malformed_timestamp) | `0:0:1` and `soon` are both refused. |
+| Mutated and random input never panics. | test, run 2026-12-10, passing | superdocuments/src/webvtt.rs (mutated_and_random_input_never_panics) | Every byte of a valid file flipped three ways, plus 256 random buffers. |
+
+### Limits
+
+- Inline markup is not interpreted: `<v Roger>` and `<c.class>` stay in the text.
+- Timestamps are checked for shape, not range: `00:99:99.999` is accepted as written.
+- A header-only file is an empty transcript, not an error; a file without the header is an error.
+- The output has no cue identifiers and no settings; they are available in the structured `Cue`.
+
+## iCalendar
+
+Calendar files (`.ics`, `.ical`, `.icalendar`, `.ifb`) are read into a component tree and written as Markdown sections. `VEVENT`, `VTODO`, `VJOURNAL` and `VFREEBUSY` render; `VALARM` children are summarised; `VTIMEZONE` definitions are kept in the tree but not expanded.
+
+### Reads
+
+- **Line folding.** A line beginning with a space or tab continues the previous line (RFC 5545).
+- **Components.** `BEGIN:NAME` and `END:NAME` nest; a mismatch or an unterminated component is an error.
+- **Properties.** `NAME;PARAM=VALUE;...:value`, with quoted parameter values that may contain `;` and `:`.
+- **Text escapes** at render time: `\n`, `\,`, `\;` and `\\`.
+
+### Produces
+
+- **`Calendar { properties, components }`**, with `Component { kind, properties, children }` and `Property { name, params, value }`.
+- **Markdown**: `## Event: <SUMMARY>` (or Task, Journal, Free/busy) with Start, End, Due, Duration, Status, Location, Organizer, Attendee, Repeats, Categories and UID bullets; the description as a paragraph; reminders as bullets. `X-WR-CALNAME` becomes the title.
+
+### How it works
+
+1. Decode as UTF-8 (lossy), normalise line endings and unfold continuation lines.
+2. Read `BEGIN` / `END` into a stack, keeping each component's properties and children.
+3. Split each property line at the first unquoted `:` and its parameters at unquoted `;`.
+4. Render the known component kinds, unescaping text and showing a `TZID` beside its value.
+
+### Evidence
+
+| Claim | How we know | Where | Detail |
+|---|---|---|---|
+| An event's dates, people, location and description render. | test, run 2026-12-10 on the build box, passing | superdocuments/src/ical.rs (reads_an_event) | `\,` becomes a comma and `\n` a line break. |
+| A folded line is joined before parsing. | test, run 2026-12-10, passing | superdocuments/src/ical.rs (unfolds_continuation_lines) | |
+| A todo keeps its due date and status. | test, run 2026-12-10, passing | superdocuments/src/ical.rs (reads_a_todo_with_a_due_date) | |
+| A quoted parameter may hold `;` and `:`. | test, run 2026-12-10, passing | superdocuments/src/ical.rs (a_quoted_parameter_may_hold_a_semicolon_and_a_colon) | |
+| Mismatched or unterminated components are errors. | test, run 2026-12-10, passing | superdocuments/src/ical.rs (rejects_garbage_and_unbalanced_components) | |
+| Mutated and random input never panics. | test, run 2026-12-10, passing | superdocuments/src/ical.rs (mutated_and_random_input_never_panics) | This test found a non-char-boundary slice in the `BEGIN:` prefix check, fixed before the push. |
+
+### Limits
+
+- Recurrence is printed, never expanded: `RRULE` is one bullet.
+- No time-zone conversion: a `TZID` is shown beside the value, not applied.
+- Non-UTF-8 input is decoded lossily.
+- Attachments (`ATTACH`) and alarms' own properties beyond action and trigger are not rendered.
+
+## Email (EML)
+
+MIME email (`.eml`) is read into a Markdown body plus an attachment list. The MIME tree is walked, `text/plain` is preferred, `text/html` goes through the HTML reader, and base64 and quoted-printable transfer encodings are decoded.
+
+### Reads
+
+- **Headers** (RFC 5322), unfolded, with RFC 2047 encoded words decoded.
+- **The MIME tree**: multipart boundaries, `multipart/alternative` (one best part chosen), nested multiparts.
+- **Transfer encodings**: base64, quoted-printable and identity.
+- **Charsets** through `encoding_rs`, UTF-8 by default.
+- **Attachment metadata**: name from Content-Disposition or Content-Type, media type and decoded size.
+
+### Produces
+
+- **`Email { headers, body, attachments }`**.
+- **Markdown**: `# <Subject>`, From/To/Cc/Bcc/Reply-To/Date bullets, the body, then `## Attachments`.
+
+### How it works
+
+1. Split the part at the first blank line.
+2. Parse its headers and its Content-Type, boundary and transfer encoding.
+3. If it is multipart, split on the boundary lines and recurse; for `alternative`, keep the best child.
+4. Otherwise decode the body: text parts become plain or HTML content, other parts become attachments.
+5. Compose: every non-empty plain part, else the HTML parts converted.
+
+### Evidence
+
+| Claim | How we know | Where | Detail |
+|---|---|---|---|
+| Headers and a plain body render. | test, run 2026-12-10 on the build box, passing | superdocuments/src/email.rs (reads_a_plain_message) | |
+| An encoded subject and a base64 body decode. | test, run 2026-12-10, passing | superdocuments/src/email.rs (decodes_an_encoded_subject_and_a_base64_body) | `=?UTF-8?B?...?=` becomes `café`. |
+| Quoted-printable and its soft line breaks decode. | test, run 2026-12-10, passing | superdocuments/src/email.rs (decodes_quoted_printable) | |
+| `multipart/alternative` prefers the plain part. | test, run 2026-12-10, passing | superdocuments/src/email.rs (multipart_alternative_prefers_plain_text) | |
+| An HTML-only message is converted. | test, run 2026-12-10, passing | superdocuments/src/email.rs (an_html_only_message_is_converted) | |
+| An attachment is listed with its decoded size. | test, run 2026-12-10, passing | superdocuments/src/email.rs (lists_an_attachment_with_its_decoded_size) | 8 bytes for `%PDF-1.4`. |
+| Mutated and random input never panics. | test, run 2026-12-10, passing | superdocuments/src/email.rs (mutated_and_random_input_never_panics) | |
+
+### Limits
+
+- Outlook `.msg` is a compound file, not MIME, and is not read.
+- S/MIME and PGP parts, remote resources and `message/rfc822` content are not read (the last is listed as an attachment).
+- Attachments are listed, never returned as their file bytes.
+- An HTML-only body inherits the HTML reader's limits.
