@@ -217,7 +217,10 @@ fn unfold(text: &str) -> Vec<String> {
 }
 
 fn strip_prefix_ci<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
-    if line.len() >= prefix.len() && line[..prefix.len()].eq_ignore_ascii_case(prefix) {
+    let bytes = line.as_bytes();
+    if bytes.len() >= prefix.len() && bytes[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+    {
+        // The matched bytes are ASCII, so prefix.len() is a character boundary.
         Some(&line[prefix.len()..])
     } else {
         None
@@ -447,5 +450,28 @@ END:VCALENDAR\r\n";
             ("CN".to_string(), "Doe; John".to_string())
         );
         assert_eq!(attendee.value, "mailto:j@example.com");
+    }
+
+    #[test]
+    fn mutated_and_random_input_never_panics() {
+        let valid = EVENT.as_bytes();
+        for index in 0..valid.len() {
+            for mask in [0x01u8, 0x80, 0xff] {
+                let mut mutated = valid.to_vec();
+                mutated[index] ^= mask;
+                let _ = parse(&mutated);
+            }
+        }
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        for length in 0..256 {
+            let mut bytes = Vec::with_capacity(length);
+            for _ in 0..length {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                bytes.push(state as u8);
+            }
+            let _ = parse(&bytes);
+        }
     }
 }
