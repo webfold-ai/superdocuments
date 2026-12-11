@@ -30,14 +30,6 @@ pub mod webvtt;
 pub mod xlsx;
 pub(crate) mod xmltree;
 
-/// Optional native composition-to-frame/video renderer. Enable `framefold` to use it.
-#[cfg(feature = "framefold")]
-pub use framefold as frame_renderer;
-
-/// Optional Transcode image/audio/video codec APIs (`media-codecs` feature).
-#[cfg(feature = "media-codecs")]
-pub use transcode as media_codecs;
-
 /// A parsed worksheet. `index` is zero-based in workbook order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worksheet {

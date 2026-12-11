@@ -77,9 +77,7 @@ This page describes `superdocuments` 0.9.0 as it is in the source. Every stateme
 
 The dependency table, the repository-versus-package naming and the reason for the `[patch]` section are in the [README](../README.md#dependencies). Summary of the features in `Cargo.toml`, all off by default:
 
-- `framefold` (and `framefold-js`) adds the `framefold` dependency, re-exported as `frame_renderer`. Nothing else in the crate uses it.
-- `media-codecs` adds `transcode`, re-exported as `media_codecs`.
-- `images` adds `transcode` and enables `Document::images()` and `PdfImage::to_png` in `pdf/parser/mod.rs`.
+- `images` adds `transcode` and enables `Document::images()` and `PdfImage::to_png` in `pdf/parser/mod.rs`. `transcode` is not re-exported.
 
 Despite their names, `pdf::transcode_populator` and `geometry_from_transcode` use the in-tree `pdf::parser::Document` and do not need the `transcode` crate.
 
