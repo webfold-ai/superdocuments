@@ -5,6 +5,7 @@ pub mod arxiv_source;
 pub mod ast;
 pub mod bibtex;
 pub mod citeproc;
+pub mod convert_options;
 pub mod doc;
 #[cfg(feature = "docling")]
 pub mod docling;

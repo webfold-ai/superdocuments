@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Superdocuments config builder</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Superdocuments config builder</h1>
+    <p>
+      One form, three outputs: the CLI command, the equivalent Rust snippet and
+      the serve request. The option catalogue is generated from the typed
+      <code>ConvertOptions</code> struct, so it cannot drift from the code.
+    </p>
+  </header>
+
+  <main>
+    <section id="starting-points" aria-labelledby="starting-points-title">
+      <h2 id="starting-points-title">Sensible starting points</h2>
+      <p class="hint">Pick a document class, then adjust the options.</p>
+      <div id="starting-point-list" class="starting-points"></div>
+    </section>
+
+    <section aria-labelledby="input-title">
+      <h2 id="input-title">Input</h2>
+      <label class="field">
+        <span class="field-name">input path</span>
+        <input id="input-path" type="text" value="document.docx" spellcheck="false">
+        <span class="field-doc">The file to convert.</span>
+      </label>
+    </section>
+
+    <section aria-labelledby="options-title">
+      <h2 id="options-title">Options</h2>
+      <form id="options-form"></form>
+    </section>
+
+    <section aria-labelledby="output-title">
+      <h2 id="output-title">Outputs</h2>
+      <div class="output-block">
+        <div class="output-head"><h3>CLI command</h3><button type="button" data-copy="cli">Copy</button></div>
+        <pre id="cli-output" tabindex="0"></pre>
+      </div>
+      <div class="output-block">
+        <div class="output-head"><h3>Rust snippet</h3><button type="button" data-copy="rust">Copy</button></div>
+        <pre id="rust-output" tabindex="0"></pre>
+      </div>
+      <div class="output-block">
+        <div class="output-head"><h3>Serve request</h3><button type="button" data-copy="serve">Copy</button></div>
+        <pre id="serve-output" tabindex="0"></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>
+      Runs entirely in your browser: no server, no upload, no backend. The
+      catalogue ships with the page as <code>catalogue.js</code>.
+    </p>
+  </footer>
+
+  <script src="catalogue.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

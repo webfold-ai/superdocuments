@@ -14,3 +14,7 @@ benches/readme-charts/target/
 
 # bindings build output
 /superdocuments_bindings/dist/
+
+# docs build output and lane scratch
+/docs/dist/
+/.item-*/
