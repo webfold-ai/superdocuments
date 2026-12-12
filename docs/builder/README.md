@@ -17,8 +17,8 @@ The catalogue is derived from the options struct; the drift test in
 crate:
 
 ```sh
-cargo run --bin superdocuments -- options --json > /tmp/catalogue.json
-printf 'window.SUPERDOCUMENTS_CATALOGUE = %s;\n' "$(cat /tmp/catalogue.json)" > docs/builder/catalogue.js
+cargo run --bin superdocuments -- options --json \
+  | sed '1s/^/window.SUPERDOCUMENTS_CATALOGUE = /; $s/$/;/' > docs/builder/catalogue.js
 ```
 
 ## Serving
