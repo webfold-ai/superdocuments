@@ -642,7 +642,6 @@ mod tests {
 
     #[test]
     fn serve_request_is_absent_until_item_370_lands() {
-        assert!(!SERVE_API_AVAILABLE);
         assert!(serve_request(&ConvertOptions::default()).is_none());
     }
 }

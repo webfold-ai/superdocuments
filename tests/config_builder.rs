@@ -6,7 +6,7 @@ use std::process::Command;
 
 use serde_json::Value;
 use superdocuments::convert_options::{
-    catalogue, convert_path_with, starting_points, ConvertOptions, Output, SERVE_API_AVAILABLE,
+    catalogue, convert_path_with, starting_points, ConvertOptions, Output,
 };
 
 fn manifest_dir() -> PathBuf {
@@ -172,7 +172,7 @@ fn cli_and_library_agree_on_a_fixture() {
 
 #[test]
 fn serve_contract_is_not_invented_before_item_370() {
-    assert!(!SERVE_API_AVAILABLE);
+    assert_eq!(catalogue()["serve_api"], Value::Bool(false));
     assert!(superdocuments::convert_options::serve_request(&ConvertOptions::default()).is_none());
 }
 
