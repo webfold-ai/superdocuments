@@ -59,7 +59,7 @@ jobs:
           docs/ARCHITECTURE.md docs/EPUB.md docs/CITEPROC.md docs/RELEASING.md
           docs/SUPPLY-CHAIN.md CONTRIBUTING.md SECURITY.md benches/README.md
           benches/conversion/README.md CHANGELOG.md
-      - name: Format matrix (a per-claim evidence table: refused phrases only)
+      - name: "Format matrix (a per-claim evidence table: refused phrases only)"
         run: python3 work/bin/copy_voice_gate.py --evidence-budget 10000 docs/FORMATS.md
 
   bench-harness:
