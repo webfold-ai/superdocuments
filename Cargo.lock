@@ -1079,7 +1079,7 @@ dependencies = [
 [[package]]
 name = "transcode"
 version = "0.2.0"
-source = "git+https://github.com/webfold-ai/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e#8e65c5afeb8adb9663511760b80e19156970207e"
+source = "git+https://github.com/webfold-ai/transcode?tag=v0.2.0#eaaff2a3937827dedbf90927c2199579c6ef1c12"
 
 [[package]]
 name = "typed-path"
