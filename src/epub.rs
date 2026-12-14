@@ -1,4 +1,4 @@
-//! Bounded EPUB reader for the Ptyktos substrate.
+//! Bounded EPUB reader.
 //!
 //! EPUB is a ZIP container: `META-INF/container.xml` points at an OPF
 //! (Open Packaging Format) "package" document, which carries the

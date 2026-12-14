@@ -1,5 +1,5 @@
-//! Shared Ptyktos document parsing/conversion APIs. Parsers return structured data first;
-//! product-specific presentation and import policy belong to their callers.
+//! Shared document parsing and conversion APIs. Parsers return structured data first;
+//! presentation and import policy belong to their callers.
 
 pub mod arxiv_source;
 pub mod ast;

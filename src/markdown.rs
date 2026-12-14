@@ -17,7 +17,7 @@
 //! passthrough, reference-style links (`[text][label]`), setext headings (`===`/`---`
 //! underlines), backslash escapes, HTML entity/numeric character references, tab
 //! expansion, and full CommonMark spec-test compliance. Zero third-party Markdown
-//! crates are used — parsing is entirely hand-rolled per Ptyktos convention.
+//! crates are used — parsing is entirely hand-rolled.
 //!
 //! ## Architecture
 //!
