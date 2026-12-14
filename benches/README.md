@@ -15,7 +15,7 @@ command. The latest rerun is what the benchmarks page quotes; an older rerun sta
 
 | Rerun | Commit measured | Incumbents | Programs |
 |---|---|---|---|
-| [`rerun/2026-12-15/`](rerun/2026-12-15/README.md) | `cf745fd` (main) plus the harness | anydoc 0.2.5 (`6feb6c2`), poppler `pdftotext`, Tesseract | `documents`, `throughput`, `pdf_text` |
+| [`rerun/2026-12-14/`](rerun/2026-12-14/README.md) | `91cbe0a` (main `cf745fd` plus the harness and documentation) | anydoc 0.2.5 (`6feb6c2`), poppler `pdftotext`, Tesseract | `documents`, `throughput`, `pdf_text` |
 
 ## Harnesses
 

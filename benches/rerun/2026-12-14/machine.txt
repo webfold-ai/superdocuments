@@ -1,0 +1,18 @@
+date_utc=2026-12-14T21:34:36Z
+os=Debian GNU/Linux 13 (trixie)
+kernel=7.0.14-33-pve arch=x86_64
+vcpus=4
+cpu_model=12th Gen Intel(R) Core(TM) i7-12700KF
+mem_total_mb=6144 swap_total_mb=2048
+container=ephemeral unprivileged LXC (Debian 13 template), 4 cores (cpulimit 4, cpuunits 20), 6144 MB memory, 2048 MB swap
+rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+cargo=cargo 1.97.0 (c980f4866 2026-06-30)
+superdocuments_head=dc5779362199a138f1396db4afac2d51411c0c30
+anydoc_head=6feb6c2aedd69b97fa8af112ffeb187dcf79986e anydoc_version=0.2.5
+pdftotext=pdftotext version 25.03.0
+tesseract=tesseract 5.5.0
+poppler_utils_deb=25.03.0-5+deb13u4 tesseract_ocr_deb=5.5.0-1+b1 tesseract_ocr_eng_deb=1:4.1.0-2
+harness_sha256:
+a02bd3b4d9b8b71843e2a6a0f4abb61c442aa7c68e46e3305f0f576f6488f60f  <repo>/benches/conversion/target/release/documents
+a0795293a4a462827a66a7c6de7e8a351bf72191a2d1421e4ed00fa90f62fbc0  <repo>/benches/conversion/target/release/throughput
+36d213764367f6e8abe5cea18e47f8315a49dc2d41c2f6cad080e2e968914d6c  <repo>/benches/conversion/target/release/pdf_text

@@ -1,0 +1,855 @@
+    Updating git repository `https://github.com/webfold-ai/apeiron`
+From https://github.com/webfold-ai/apeiron
+ * [new ref]         1c3d4a1da565cde409f6f3cb343086aa6853eb9c -> refs/commit/1c3d4a1da565cde409f6f3cb343086aa6853eb9c
+    Updating crates.io index
+    Updating git repository `https://github.com/webfold-ai/transcode`
+From https://github.com/webfold-ai/transcode
+ * [new ref]         8e65c5afeb8adb9663511760b80e19156970207e -> refs/commit/8e65c5afeb8adb9663511760b80e19156970207e
+    Updating git repository `https://github.com/webfold-ai/wirefold`
+From https://github.com/webfold-ai/wirefold
+ * [new ref]         c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7 -> refs/commit/c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7
+    Updating git repository `https://github.com/webfold-ai/apeiron`
+From https://github.com/webfold-ai/apeiron
+ * [new ref]         85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc -> refs/commit/85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc
+ Downloading crates ...
+  Downloaded byteorder v1.5.1
+  Downloaded multiversion_no_op v1.0.0
+  Downloaded crc32fast v1.5.5
+  Downloaded cfg-if v1.0.5
+  Downloaded debug_unsafe v0.1.4
+  Downloaded codepage v0.1.3
+  Downloaded zeroize_derive v1.5.0
+  Downloaded atoi_simd v0.18.1
+  Downloaded quote v1.0.47
+  Downloaded equivalent v1.0.3
+  Downloaded core_detect v1.0.0
+  Downloaded constant_time_eq v0.6.1
+  Downloaded itoa v1.0.19
+  Downloaded scopeguard v1.2.0
+  Downloaded bumpalo v3.20.4
+  Downloaded simd-adler32 v0.3.10
+  Downloaded rustversion v1.0.23
+  Downloaded simdutf8 v0.1.5
+  Downloaded zmij v1.0.23
+  Downloaded zeroize v1.9.2
+  Downloaded zopfli v0.8.4
+  Downloaded proc-macro2 v1.0.107
+  Downloaded serde_derive v1.0.229
+  Downloaded serde_core v1.0.229
+  Downloaded indexmap v2.14.2
+  Downloaded serde v1.0.229
+  Downloaded memchr v2.8.3
+  Downloaded flate2 v1.1.11
+  Downloaded typed-path v0.13.0
+  Downloaded serde_json v1.0.157
+  Downloaded hashbrown v0.17.1
+  Downloaded log v0.4.35
+  Downloaded getrandom v0.4.3
+  Downloaded zlib-rs v0.6.8
+  Downloaded zip v9.9.0
+  Downloaded quick-xml v0.42.0
+  Downloaded syn v3.0.10
+  Downloaded syn v2.0.119
+  Downloaded fast-float2 v0.2.4
+  Downloaded unicode-ident v1.0.27
+  Downloaded encoding_rs v0.8.44
+  Downloaded libc v0.2.191
+   Compiling rustversion v1.0.23
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.229
+   Compiling crc32fast v1.5.5
+   Compiling multiversion_no_op v1.0.0
+   Compiling scopeguard v1.2.0
+   Compiling encoding_rs v0.8.44
+   Compiling constant_time_eq v0.6.1
+   Compiling syn v2.0.119
+   Compiling simdutf8 v0.1.5
+   Compiling memchr v2.8.3
+   Compiling core_detect v1.0.0
+   Compiling getrandom v0.4.3
+   Compiling syn v3.0.10
+   Compiling zlib-rs v0.6.8
+   Compiling equivalent v1.0.3
+   Compiling bumpalo v3.20.4
+   Compiling simd-adler32 v0.3.10
+   Compiling log v0.4.35
+   Compiling serde v1.0.229
+   Compiling zmij v1.0.23
+   Compiling hashbrown v0.17.1
+   Compiling zopfli v0.8.4
+   Compiling indexmap v2.14.2
+   Compiling serde_derive v1.0.229
+   Compiling serde_json v1.0.157
+   Compiling zeroize_derive v1.5.0
+   Compiling debug_unsafe v0.1.4
+   Compiling typed-path v0.13.0
+   Compiling zeroize v1.9.2
+   Compiling flate2 v1.1.11
+   Compiling atoi_simd v0.18.1
+   Compiling zip v9.9.0
+   Compiling quick-xml v0.42.0
+   Compiling codepage v0.1.3
+   Compiling apeiron v0.1.0 (https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc#85b404b8)
+   Compiling apeiron v0.1.0 (https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c#1c3d4a1d)
+   Compiling fast-float2 v0.2.4
+   Compiling byteorder v1.5.1
+   Compiling itoa v1.0.19
+   Compiling wirefold v0.1.0 (https://github.com/webfold-ai/wirefold?rev=c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7#c4e9b7d0)
+   Compiling sheetfold v0.36.1 (<repo>/sheetfold)
+   Compiling superdocuments v0.9.1 (<repo>)
+    Finished `test` profile [unoptimized] target(s) in 32.92s
+     Running unittests src/lib.rs (target/debug/deps/superdocuments-acbf9ec3b9ce0a0e)
+
+running 538 tests
+test arxiv_source::archive::tests::dot_components_are_normalised ... ok
+test arxiv_source::archive::tests::a_gzip_of_one_tex_file_is_main_tex ... ok
+test arxiv_source::archive::tests::crc_and_length_are_checked ... ok
+test arxiv_source::archive::tests::links_are_rejected ... ok
+test arxiv_source::archive::tests::plain_tar_is_accepted_and_garbage_is_not_an_archive ... ok
+test arxiv_source::archive::tests::pax_long_paths_are_used ... ok
+test arxiv_source::archive::tests::limits_apply_to_size_count_and_total ... ok
+test arxiv_source::archive::tests::traversal_absolute_and_odd_paths_are_rejected ... ok
+test arxiv_source::archive::tests::stored_gzip_and_tar_round_trip ... ok
+test arxiv_source::tests::a_gzipped_pdf_is_not_read_as_tex ... ok
+test arxiv_source::tests::archives_without_tex_are_an_error ... ok
+test arxiv_source::tests::a_gzip_of_one_tex_file_is_read_as_main_tex ... ok
+test arxiv_source::tests::bbl_only_archives_give_entries_with_raw_text ... ok
+test arxiv_source::tests::image_formats_are_detected_by_magic_number ... ok
+test arxiv_source::tests::inputs_resolve_relative_to_the_main_file_directory ... ok
+test arxiv_source::tests::cited_keys_resolve_against_the_archive_bibliography ... ok
+test arxiv_source::tests::latin1_source_is_decoded_with_a_warning ... ok
+test arxiv_source::tests::missing_images_are_reported_not_invented ... ok
+test arxiv_source::tests::traversal_and_links_are_refused ... ok
+test arxiv_source::tests::main_file_prefers_documentclass_with_body_then_size ... ok
+test bibtex::names::boundary_tests::exact_length_and_prefix_boundaries ... ok
+test bibtex::names::tests::accents_inside_names_are_decoded ... ok
+test bibtex::names::tests::biblatex_dates ... ok
+test bibtex::names::tests::braced_institution_is_literal ... ok
+test bibtex::names::tests::comma_form_von_must_start_the_name ... ok
+test bibtex::names::tests::dois_and_urls ... ok
+test bibtex::names::tests::first_last_order ... ok
+test bibtex::names::tests::last_first_and_suffix_forms ... ok
+test bibtex::names::tests::malformed_names_do_not_panic ... ok
+test bibtex::names::tests::name_lists_split_on_and_and_flag_others ... ok
+test bibtex::names::tests::pages_ranges_and_article_numbers ... ok
+test bibtex::names::tests::von_part_in_first_last_order ... ok
+test bibtex::names::tests::years_and_months ... ok
+test bibtex::tests::accents_and_symbols_become_unicode_with_raw_kept ... ok
+test bibtex::tests::brace_depth_limit_is_exact ... ok
+test arxiv_source::tests::paper_archive_gives_main_file_document_bibliography_and_figures ... ok
+test bibtex::tests::braces_and_quotes_nest_and_keep_their_inner_text ... ok
+test bibtex::tests::crossref_cycles_stop ... ok
+test bibtex::tests::crossref_inherits_missing_fields ... ok
+test bibtex::tests::duplicate_keys_compare_case_insensitively_and_repeated_fields_keep_the_first ... ok
+test bibtex::tests::entry_types_keys_and_delimiters ... ok
+test bibtex::tests::field_names_are_case_insensitive_and_last_comma_is_optional ... ok
+test bibtex::tests::csl_json_maps_types_names_dates_and_inheritance ... ok
+test bibtex::tests::golden_files_for_every_fixture ... ok
+test bibtex::tests::limits_stop_reading_with_a_warning ... ok
+test bibtex::tests::malformed_input_warns_and_keeps_what_it_can ... ok
+test bibtex::tests::names_follow_bibtex_rules ... ok
+test bibtex::tests::pages_ranges_are_parsed ... ok
+test bibtex::tests::preamble_and_comment_are_kept_as_raw_text ... ok
+test bibtex::tests::random_bytes_never_panic ... ok
+test bibtex::tests::string_macros_concatenation_and_month_names ... ok
+test bibtex::tests::string_values_are_decoded_too ... ok
+test arxiv_source::tests::compression_bomb_is_refused_by_ratio ... ok
+test bibtex::tests::unbalanced_comment_is_not_kept ... ok
+test bibtex::tests::unterminated_and_empty_inputs_do_not_panic ... ok
+test bibtex::tests::write_then_parse_gives_the_same_content ... ok
+test bibtex::tests::years_months_dates_doi_urls_and_arxiv_ids ... ok
+test citeproc::markdown::tests::a_bracketed_citation_followed_by_a_bracket_is_the_text_of_a_link ... ok
+test citeproc::markdown::tests::an_indented_code_block_holds_no_citations ... ok
+test citeproc::markdown::tests::bracketed_citations_with_prefix_locator_and_suppress ... ok
+test citeproc::markdown::tests::in_text_citations_and_non_citations ... ok
+test citeproc::markdown::tests::indented_lines_that_are_not_code_keep_their_citations ... ok
+test citeproc::markdown::tests::locator_labels_and_ranges ... ok
+test convert_options::tests::defaults_round_trip_through_set_and_get ... ok
+test convert_options::tests::every_output_appears_in_the_choice_catalogue ... ok
+test convert_options::tests::serve_request_is_absent_until_item_370_lands ... ok
+test convert_options::tests::unknown_option_is_an_error ... ok
+test doc::tests::convert_names_the_format_for_foreign_content ... ok
+test doc::tests::render_rebuilds_a_table_from_cell_marks ... ok
+test doc::tests::render_splits_paragraphs_and_keeps_field_results ... ok
+test docling::sha256::tests::standard_vectors ... ok
+test docling::sha256::tests::u64_keeps_the_low_64_bits ... ok
+test document::table_cell_tests::line_breaks_inside_csv_cells_become_br ... ok
+test document::table_cell_tests::pipes_and_line_breaks_are_escaped_in_every_table_writer ... ok
+test document::table_cell_tests::xls_floats_show_fifteen_significant_digits ... ok
+test document::tests::binary_format_failure_is_explicit ... ok
+test document::tests::convert_streaming_matches_convert_bytes_for_csv_docx_xlsx ... ok
+test document::tests::convert_with_identity_matches_convert_bytes ... ok
+test document::tests::csv_quotes_and_tables ... ok
+test document::tests::fingerprint_bytes_is_non_crypto_and_collision_free_on_corpus ... ok
+test document::tests::ods_cell_with_a_value_attribute_and_display_text_is_not_doubled ... ok
+test document::tests::ods_repeated_cell_with_content_is_repeated ... ok
+test document::tests::ods_typed_cells_show_their_display_text ... ok
+test document::tests::office_packages_convert_through_public_api ... ok
+test document::tests::rtf_text_and_metadata_groups ... ok
+test document::tests::spreadsheet_cells_preserve_sparse_columns ... ok
+test document::tests::streaming_fold_keys_on_format_discriminator ... ok
+test document::tests::streaming_fold_matches_convert_bytes_for_csv_docx_xlsx ... ok
+test email::tests::a_multipart_without_a_boundary_keeps_the_body_as_text ... ok
+test email::tests::adjacent_encoded_words_join_without_a_space ... ok
+test email::tests::an_html_only_message_is_converted ... ok
+test email::tests::decodes_an_encoded_subject_and_a_base64_body ... ok
+test email::tests::decodes_quoted_printable ... ok
+test email::tests::headers_only_means_an_empty_body ... ok
+test email::tests::lists_an_attachment_with_its_decoded_size ... ok
+test email::tests::multipart_alternative_prefers_plain_text ... ok
+test email::tests::mutated_and_random_input_never_panics ... ok
+test email::tests::nests_mixed_inside_alternative ... ok
+test email::tests::reads_a_plain_message ... ok
+test epub::tests::extract_text_refuses_a_missing_spine_entry ... ok
+test epub::tests::extract_text_walks_spine_in_order ... ok
+test epub::tests::join_href_resolves_against_opf_dir ... ok
+test epub::tests::manifest_get_is_o1_lookups_by_id ... ok
+test epub::tests::opf_dirname_strips_the_filename_only ... ok
+test epub::tests::percent_encoded_hrefs_find_their_archive_entry ... ok
+test epub::tests::read_parses_manifest_and_spine_in_order ... ok
+test epub::tests::spine_with_broken_idref_is_skipped_not_panicked ... ok
+test graph::tests::from_ocr_markdown_recovers_markdown_table_as_table_region ... ok
+test graph::tests::from_ocr_markdown_splits_on_page_markers_and_records_source ... ok
+test bibtex::tests::truncated_fixtures_never_panic_and_round_trip ... ok
+test graph::tests::json_projection_includes_bbox_and_source_label ... ok
+test graph::tests::markdown_projection_round_trips_table_cells ... ok
+test html::dom::tests::decodes_entities_and_skips_comments ... ok
+test html::dom::tests::optional_end_tags_close_siblings ... ok
+test html::dom::tests::table_cells_without_end_tags ... ok
+test html::extract::tests::aria_hidden_and_data_attrs_do_not_drop ... ok
+test html::extract::tests::chunk_markdown_keeps_utf8_boundaries ... ok
+test html::extract::tests::chunk_markdown_tiles_without_losing_bytes ... ok
+test html::extract::tests::chunk_read_is_table_get ... ok
+test html::extract::tests::display_none_subtree_is_dropped ... ok
+test html::extract::tests::full_page_layout_with_xbrl_header_survives ... ok
+test html::extract::tests::hidden_content_after_container_is_kept ... ok
+test html::extract::tests::inline_xbrl_tags_dropped_even_without_display_none ... ok
+test html::extract::tests::overflow_hidden_css_does_not_trigger_hidden_attr_drop ... ok
+test html::extract::tests::plain_hidden_without_reveal_still_drops ... ok
+test html::extract::tests::rrc_style_hidden_with_reveal_id_is_kept ... ok
+test html::extract::tests::rsc_streaming_revealed_content_is_kept ... ok
+test html::extract::tests::true_hidden_attr_still_drops ... ok
+test html::extract::tests::unclosed_hidden_void_tag_does_not_swallow_page ... ok
+test html::extract::tests::visibility_hidden_and_html5_hidden_attr_drop ... ok
+test html::extract::tests::wvr_regression_ey_data_layer_attr ... ok
+test html::reader::tests::code_blocks_keep_language_and_text ... ok
+test html::reader::tests::epub_footnote_refs_become_notes_and_math_is_kept ... ok
+test html::reader::tests::headings_lists_tables_and_inline_markup ... ok
+test html::reader::tests::html_documents_keep_footnote_links_as_pandoc_does ... ok
+test html::tests::drop_tags_match_case_insensitively ... ok
+test html::tests::mismatched_close_tag_does_not_end_a_dropped_subtree ... ok
+test html::tests::nested_drop_subtrees_close_in_order ... ok
+test html::tests::parses_blocks_and_renders_markdown_without_fetching ... ok
+test ical::tests::a_quoted_parameter_may_hold_a_semicolon_and_a_colon ... ok
+test bibtex::tests::mutated_fixtures_never_panic_and_round_trip ... ok
+test ical::tests::reads_a_todo_with_a_due_date ... ok
+test ical::tests::reads_an_event ... ok
+test ical::tests::reads_the_calendar_name_as_the_title ... ok
+test ical::tests::reads_two_events_and_a_reminder ... ok
+test ical::tests::rejects_garbage_and_unbalanced_components ... ok
+test ical::tests::unfolds_continuation_lines ... ok
+test latex::lexer::tests::blank_line_is_paragraph_break_and_comments_vanish ... ok
+test latex::lexer::tests::control_words_swallow_following_spaces ... ok
+test latex::lexer::tests::dollars_and_symbols ... ok
+test latex::lexer::tests::multibyte_text_is_never_split ... ok
+test latex::lexer::tests::raw_group_removes_comments_and_keeps_escapes ... ok
+test latex::lexer::tests::truncated_inputs_do_not_panic ... ok
+test latex::lexer::tests::until_raw_finds_delimiter_past_escaped_dollar ... ok
+test latex::lexer::tests::verb_takes_any_delimiter ... ok
+test latex::tests::a_fence_is_longer_than_the_backticks_in_the_picture ... ok
+test latex::tests::a_line_break_inside_a_cell_does_not_break_the_row ... ok
+test latex::tests::a_missing_input_says_whether_a_provider_was_asked ... ok
+test latex::tests::a_picture_keeps_its_whole_source_with_options_caption_and_label ... ok
+test latex::tests::a_starred_figure_is_a_figure_with_its_subfigures ... ok
+test latex::tests::accents_and_symbols_become_unicode ... ok
+test latex::tests::algorithms_are_numbered_and_kept_as_source ... ok
+test latex::tests::an_input_cycle_through_a_macro_is_not_followed ... ok
+test latex::tests::an_unterminated_picture_warns ... ok
+test latex::tests::appendix_sections_are_lettered ... ok
+test latex::tests::bare_includegraphics_in_text_is_an_inline_image_not_a_figure ... ok
+test latex::tests::bibtex_round_trip_into_citations_is_stable ... ok
+test latex::tests::booktabs_rules_and_row_spans_do_not_leak_into_cells ... ok
+test latex::tests::citation_commands_of_natbib_and_biblatex_are_citations ... ok
+test latex::tests::citation_notes_are_decoded ... ok
+test latex::tests::citations_link_to_thebibliography_and_report_unresolved_keys ... ok
+test latex::tests::citations_use_a_supplied_bibliography ... ok
+test ical::tests::mutated_and_random_input_never_panics ... ok
+test latex::tests::ensuremath_in_text_is_math ... ok
+test latex::tests::environments_opened_and_closed_by_macros_end_where_the_macro_says ... ok
+test latex::tests::every_picture_environment_is_kept_as_source_not_read_as_text ... ok
+test latex::tests::every_renderer_runs_on_every_fixture ... ok
+test latex::tests::expansion_and_depth_limits_stop_runaway_macros ... ok
+test latex::tests::false_conditionals_are_skipped_and_switches_are_followed ... ok
+test latex::tests::figures_carry_captions_labels_paths_subfigures_and_tikz ... ok
+test latex::tests::figures_inside_theorems_are_collected ... ok
+test latex::tests::floats_do_not_drop_what_their_block_cannot_hold ... ok
+test latex::tests::footnote_and_emphasis_are_inline ... ok
+test latex::tests::fragments_without_a_document_environment_are_read_whole ... ok
+test latex::tests::golden_files_for_every_fixture ... ok
+test latex::tests::html_output_escapes_and_wraps_math ... ok
+test latex::tests::input_files_are_resolved_only_with_a_provider ... ok
+test latex::tests::input_size_and_warning_limits ... ok
+test latex::tests::let_copies_a_macro_of_the_document ... ok
+test latex::tests::lists_nest_and_carry_labels ... ok
+test latex::tests::macro_with_optional_argument_uses_the_default ... ok
+test latex::tests::macros_expand_in_text_and_stay_tex_in_math ... ok
+test latex::tests::math_is_kept_as_tex_with_numbers_and_labels ... ok
+test latex::tests::math_macros_expand_only_when_asked ... ok
+test latex::tests::mutated_fixtures_never_panic_or_hang ... ok
+test latex::tests::named_references_say_what_they_point_to ... ok
+test latex::tests::newline_after_control_word_is_swallowed_and_comments_end_runs ... ok
+test latex::tests::optional_arguments_of_title_author_footnote_and_caption_are_not_text ... ok
+test latex::tests::pandoc_layout_keeps_description_lists_as_definition_lists ... ok
+test latex::tests::pandoc_layout_puts_front_matter_in_yaml_and_levels_follow_the_top_division ... ok
+test latex::tests::pandoc_layout_writes_pandoc_citations ... ok
+test latex::tests::quotes_centres_and_minipages_keep_their_text ... ok
+test latex::tests::random_fragments_never_panic_or_hang ... ok
+test latex::tests::runaway_math_macros_stop_at_the_limits ... ok
+test latex::tests::sections_levels_numbers_and_starred ... ok
+test latex::tests::sections_numbering_and_reference_resolution ... ok
+test latex::tests::several_pictures_nested_pictures_and_comments_are_all_kept ... ok
+test latex::tests::siunitx_quantities_keep_their_number_and_unit ... ok
+test latex::tests::standalone_tikzpicture_options_are_not_code ... ok
+test latex::tests::starred_definitions_define_the_command ... ok
+test latex::tests::starred_environments_have_the_structure_of_their_unstarred_forms ... ok
+test latex::tests::tables_have_captions_labels_cells_and_spans ... ok
+test latex::tests::the_column_argument_of_alignat_is_not_math ... ok
+test latex::tests::the_command_form_of_the_abstract_is_the_abstract ... ok
+test latex::tests::theorems_work_starred_and_without_a_declaration ... ok
+test latex::tests::title_authors_date_and_abstract ... ok
+test graph::tests::from_pdf_path_handles_mixed_native_and_scanned_fixture ... ok
+test latex::tests::unknown_commands_and_environments_warn_and_keep_content ... ok
+test latex::tests::unterminated_math_warns_and_stops_at_the_end ... ok
+test latex::tests::verbatim_bodies_are_raw_and_keep_their_language ... ok
+test latex::tests::xspace_adds_a_space_only_before_a_word ... ok
+test markdown::tests::atx_heading_with_closing_hashes ... ok
+test markdown::tests::atx_headings_all_levels ... ok
+test markdown::tests::blank_line_separates_paragraphs ... ok
+test markdown::tests::blockquote_containing_a_list ... ok
+test markdown::tests::blockquote_lazy_continuation ... ok
+test markdown::tests::code_block_content_is_escaped ... ok
+test markdown::tests::dashes_mid_document_are_not_frontmatter ... ok
+test markdown::tests::emphasis_across_a_link ... ok
+test markdown::tests::fenced_code_block_ignores_markup_inside ... ok
+test markdown::tests::fenced_code_block_with_language ... ok
+test markdown::tests::fenced_code_block_without_language ... ok
+test markdown::tests::frontmatter_is_parsed_and_stripped_from_body ... ok
+test markdown::tests::gfm_table_with_alignment ... ok
+test markdown::tests::html_special_chars_are_escaped ... ok
+test markdown::tests::inline_code_span ... ok
+test markdown::tests::inline_code_span_not_parsed_for_emphasis ... ok
+test markdown::tests::inline_image ... ok
+test markdown::tests::inline_link ... ok
+test markdown::tests::loose_list_when_blank_line_between_items ... ok
+test markdown::tests::nested_list_html_structure ... ok
+test markdown::tests::nested_unordered_list ... ok
+test markdown::tests::no_frontmatter_when_document_does_not_start_with_delimiter ... ok
+test markdown::tests::ordered_list_inside_blockquote_inside_list_item ... ok
+test markdown::tests::ordered_list_preserves_start ... ok
+test markdown::tests::overlapping_emphasis_markers_resolve_via_nearest_opener ... ok
+test markdown::tests::paragraph_lines_join_with_space ... ok
+test markdown::tests::seven_hashes_is_not_a_heading ... ok
+test markdown::tests::simple_blockquote ... ok
+test markdown::tests::simple_emphasis ... ok
+test markdown::tests::simple_strong_both_markers ... ok
+test markdown::tests::simple_unordered_list ... ok
+test markdown::tests::strong_wrapping_emphasis_nests_correctly ... ok
+test markdown::tests::table_html_rendering ... ok
+test markdown::tests::tilde_fence_supported ... ok
+test markdown::tests::unmatched_emphasis_marker_is_literal ... ok
+test mathml::tests::annotation_can_be_ignored ... ok
+test mathml::tests::big_operators_take_limits_as_scripts ... ok
+test mathml::tests::depth_and_size_limits_stop_deep_input ... ok
+test mathml::tests::identifiers_map_greek_functions_and_words ... ok
+test mathml::tests::latexml_style_equation_round_trips_through_its_annotation ... ok
+test mathml::tests::malformed_markup_gives_warnings_not_panics ... ok
+test mathml::tests::operators_numbers_text_and_spaces ... ok
+test mathml::tests::over_and_under_with_accents_and_other_bases ... ok
+test mathml::tests::prefixes_comments_and_declarations_are_handled ... ok
+test mathml::tests::scripts_fractions_and_roots ... ok
+test mathml::tests::tables_and_fences ... ok
+test mathml::tests::tex_annotation_is_returned_unchanged ... ok
+test mathml::tests::unknown_elements_keep_their_content_with_a_warning ... ok
+test mathml::tests::unmapped_characters_are_kept_with_a_warning ... ok
+test mdwrite::tests::angle_brackets_are_escaped_only_where_markdown_reads_them ... ok
+test mdwrite::tests::emphasis_moves_spaces_outside ... ok
+test mdwrite::tests::escapes_markup_and_keeps_snake_case ... ok
+test mdwrite::tests::writes_lists_tables_and_notes ... ok
+test media::tests::a_picture_over_the_per_image_limit_is_an_error ... ok
+test media::tests::jpeg_gif_and_svg_are_recognised ... ok
+test media::tests::png_header_gives_mime_and_size ... ok
+test media::tests::truncated_headers_give_no_size_but_still_a_type ... ok
+test media::tests::unsafe_entry_names_are_refused ... ok
+test odt::tests::adjacent_runs_merge ... ok
+test odt::tests::style_names_are_normalised ... ok
+test ooxml::docx::tests::alternate_content_text_is_read_once ... ok
+test ooxml::docx::tests::any_namespace_prefix_reads ... ok
+test ooxml::docx::tests::code_quote_script_and_list_numbering ... ok
+test ooxml::docx::tests::direct_outline_level_makes_a_heading_and_nine_means_body ... ok
+test ooxml::docx::tests::explicit_false_turns_bold_off ... ok
+test ooxml::docx::tests::grid_span_and_vertical_merge_keep_column_positions ... ok
+test ooxml::docx::tests::hyperlink_field_instruction_becomes_a_link ... ok
+test ooxml::docx::tests::links_to_bookmarks_keep_their_target ... ok
+test ooxml::docx::tests::nested_table_stays_inside_its_cell_and_the_outer_table_survives ... ok
+test ooxml::docx::tests::office_math_becomes_tex ... ok
+test ooxml::docx::tests::title_and_unknown_style_without_styles_part ... ok
+test ooxml::docx::tests::tracked_deletions_are_omitted_and_insertions_kept ... ok
+test ooxml::numfmt::tests::a_negative_number_that_rounds_to_zero_keeps_its_sign ... ok
+test ooxml::numfmt::tests::dates_use_the_codes_the_sheet_uses ... ok
+test ooxml::numfmt::tests::digit_placeholders_pad_with_zeros_spaces_or_nothing ... ok
+test ooxml::numfmt::tests::fixed_decimals_round_half_up_on_the_fifteen_digit_value ... ok
+test ooxml::numfmt::tests::general_shows_fifteen_significant_digits ... ok
+test ooxml::numfmt::tests::sections_literals_and_negatives ... ok
+test ooxml::numfmt::tests::thousands_percent_and_scaling ... ok
+test ooxml::numfmt::tests::unsupported_codes_fall_back ... ok
+test ooxml::tests::rels_part_names ... ok
+test ooxml::tests::resolve_joins_against_the_holding_part_and_stays_inside ... ok
+test ooxml::xlsx::number_format_tests::cells_use_their_style_number_format ... ok
+test ooxml::xlsx::number_format_tests::other_formats_are_read_the_way_excel_shows_them ... ok
+test ooxml::xlsx::number_format_tests::plain_number_formats_are_applied ... ok
+test ooxml::xlsx::number_format_tests::rounding_and_signs_follow_excel ... ok
+test ooxml::xlsx::tests::cell_kinds ... ok
+test latex::tests::truncated_fixtures_never_panic_or_hang ... ok
+test ooxml::xlsx::tests::date_formats_are_told_from_number_formats ... ok
+test ooxml::xlsx::tests::serial_dates_match_excel ... ok
+test ooxml::xlsx::tests::shared_strings_are_rich_text_without_phonetic_guides ... ok
+test ooxml::xlsx::tests::style_sheet_marks_date_cells ... ok
+test pdf::acroform::tests::a_repaired_file_is_not_repaired_again ... ok
+test pdf::acroform::tests::encrypted_pdf_is_skipped ... ok
+test pdf::acroform::tests::healthy_acroform_is_not_needed ... ok
+test pdf::acroform::tests::names_are_written_with_escapes ... ok
+test pdf::acroform::tests::no_widgets_at_all_is_skipped ... ok
+test pdf::acroform::tests::repair_orphaned_widgets_emits_acroform_dict ... ok
+test pdf::acroform::tests::widget_byte_window_finds_marker ... ok
+test pdf::acroform::tests::widget_byte_window_rejects_clean_text_without_marker ... ok
+test pdf::acroform::tests::widget_byte_window_rejects_single_byte_off_match ... ok
+test pdf::acroform::tests::widget_without_field_data_is_skipped ... ok
+test pdf::acroform::tests::widgets_sharing_a_parent_yield_one_field ... ok
+test pdf::geometry::lifted_tests::complexity_reason_serializes_kebab_case ... ok
+test pdf::geometry::lifted_tests::document_metadata_round_trips_with_only_some_fields ... ok
+test pdf::geometry::lifted_tests::layout_block_table_kind_serializes_cells ... ok
+test pdf::geometry::lifted_tests::outline_target_serializes_with_all_fields ... ok
+test pdf::geometry::lifted_tests::output_format_round_trips_all_variants ... ok
+test pdf::geometry::lifted_tests::parsed_page_default_serializes_with_empty_optionals ... ok
+test pdf::geometry::lifted_tests::word_box_serializes_with_text_and_xy ... ok
+test pdf::geometry::tests::complexity_reason_serializes_kebab_case ... ok
+test pdf::geometry::tests::document_metadata_serializes_with_skip ... ok
+test pdf::geometry::tests::output_format_default_is_markdown ... ok
+test pdf::geometry::tests::rect_extend_handles_none ... ok
+test pdf::geometry::tests::rect_union_contains_both ... ok
+test pdf::images::tests::adler32_matches_the_reference_value ... ok
+test latex::tests::damaged_fixtures_never_panic_or_hang_with_math_expansion_and_conversion ... ok
+test pdf::images::tests::flate_rgb_pixels_are_exact_in_the_png ... ok
+test pdf::images::tests::gray_flate_pixels_are_exact_in_the_png ... ok
+test pdf::images::tests::indexed_samples_are_the_raw_packed_bits ... ok
+test pdf::images::tests::jpeg_data_is_the_original_codestream ... ok
+test pdf::images::tests::mixed_fixture_lists_every_occurrence_with_its_page ... ok
+test pdf::images::tests::png_predictor_is_undone_before_the_png_is_written ... ok
+test pdf::images::tests::png_writer_handles_multi_block_data ... ok
+test pdf::page_blocks_tests::page_blocks_classifies_fenced_code_block ... ok
+test pdf::page_blocks_tests::page_blocks_distinguishes_separator_rows ... ok
+test pdf::page_blocks_tests::page_blocks_empty_input_yields_empty_vec ... ok
+test pdf::page_blocks_tests::page_blocks_handles_mixed_block_types ... ok
+test pdf::page_blocks_tests::page_blocks_parses_atx_headings ... ok
+test pdf::page_blocks_tests::page_blocks_parses_ordered_list ... ok
+test pdf::page_blocks_tests::page_blocks_parses_table ... ok
+test pdf::page_blocks_tests::page_blocks_parses_unordered_list ... ok
+test pdf::page_walker::tests::acroform_absent_when_only_pages_dict_present ... ok
+test pdf::page_walker::tests::acroform_detected_when_dict_present_in_first_4kib ... ok
+test pdf::page_walker::tests::extractable_text_count_finds_text_showing_operators ... ok
+test pdf::page_walker::tests::extractable_text_count_zero_on_image_only ... ok
+test pdf::page_walker::tests::find_subslice_basic ... ok
+test pdf::page_walker::tests::needs_ocr_false_when_native_text_present ... ok
+test pdf::page_walker::tests::needs_ocr_set_when_no_stream_no_acroform ... ok
+test pdf::page_walker::tests::stream_token_absent_from_image_only_pdf ... ok
+test pdf::page_walker::tests::stream_token_detected_in_content_stream_pdf ... ok
+test pdf::parser::ascii_filters::tests::a85_known_vectors ... ok
+test pdf::parser::ascii_filters::tests::a85_partial_group_and_errors ... ok
+test pdf::parser::ascii_filters::tests::a85_z_runs_are_capped ... ok
+test pdf::parser::ascii_filters::tests::hex_vectors ... ok
+test pdf::parser::inflate::tests::roundtrip_stored ... ok
+test pdf::parser::parse::review_tests::dehyphenation_does_not_reach_into_a_table ... ok
+test pdf::parser::parse::review_tests::form_lines_follow_the_invocation_transform ... ok
+test pdf::parser::tests::dict_is_the_map_face ... ok
+test pdf::parser::tests::object_store_is_o1_xref ... ok
+test pdf::parser::xref::tests::a_new_baseline_far_below_starts_a_new_paragraph ... ok
+test pdf::parser::xref::tests::ascii85_and_asciihex_stages_decode_before_flate ... ok
+test pdf::images::tests::broken_and_hostile_inputs_never_panic ... ok
+test pdf::parser::xref::tests::borderless_rows_of_cells_become_a_table_without_ruling_lines ... ok
+test pdf::parser::xref::tests::borderless_word_table_rows_with_wrapped_cells_become_a_table ... ok
+test pdf::parser::xref::tests::classic_table_loads_catalog_and_text ... ok
+test pdf::parser::xref::tests::compressed_index_past_n_is_refused ... ok
+test pdf::parser::xref::tests::contents_entries_and_numbered_sections_are_not_wrapped_lines ... ok
+test pdf::parser::xref::tests::contents_entries_with_page_numbers_are_not_a_table ... ok
+test ooxml::xlsx::tests::columns_past_xfd_and_huge_gaps_are_not_misplaced_or_unbounded ... ok
+test pdf::parser::xref::tests::corrupt_startxref_recovers_by_header_scan ... ok
+test arxiv_source::tests::truncated_and_mutated_archives_never_panic ... ok
+test pdf::parser::xref::tests::endobj_inside_a_string_or_comment_does_not_end_the_object ... ok
+test pdf::parser::xref::tests::filter_free_streams_answer_to_the_decode_ceiling ... ok
+test pdf::parser::xref::tests::flate_xref_stream_with_png_predictor_is_undone ... ok
+test pdf::parser::xref::tests::free_entry_resolves_to_null ... ok
+test pdf::parser::xref::tests::document_decode_budget_bounds_inflation ... ok
+test pdf::parser::xref::tests::generation_mismatch_resolves_to_null ... ok
+test pdf::parser::xref::tests::huge_text_coordinates_do_not_size_allocations ... ok
+test pdf::parser::xref::tests::indirect_decode_parms_are_resolved_or_refused ... ok
+test pdf::parser::xref::tests::justified_lines_with_ordinary_gaps_are_still_one_paragraph ... ok
+test pdf::parser::xref::tests::justified_prose_with_gaps_between_words_is_not_a_table ... ok
+test pdf::parser::xref::tests::kids_may_be_an_indirect_array ... ok
+test pdf::parser::xref::tests::literal_string_cut_off_by_end_of_file_does_not_panic ... ok
+test pdf::parser::xref::tests::one_line_of_many_short_cells_is_a_table_row ... ok
+test pdf::parser::xref::tests::png_row_predictors_reconstruct_every_filter_type ... ok
+test pdf::parser::xref::tests::garbage_never_panics ... ok
+test pdf::parser::xref::tests::prev_pointing_at_itself_terminates ... ok
+test pdf::parser::xref::tests::regression_set_loads_through_the_xref_chain ... ok
+test pdf::parser::xref::tests::rows_of_a_two_column_key_are_not_joined_into_one_paragraph ... ok
+test pdf::parser::xref::tests::rows_with_dot_leaders_between_a_label_and_its_text_are_a_table ... ok
+test pdf::parser::xref::tests::smoke_pdf_yields_the_poppler_line_set ... ok
+test pdf::parser::xref::tests::spans_in_separate_text_objects_form_one_line ... ok
+test pdf::parser::xref::tests::stale_generation_contents_and_kids_contribute_no_text ... ok
+test pdf::parser::xref::tests::stream_length_is_used_not_the_first_endstream ... ok
+test pdf::parser::xref::tests::unknown_filter_refuses_the_stream ... ok
+test pdf::parser::xref::tests::wrapped_lines_are_joined_into_paragraphs ... ok
+test pdf::parser::xref::tests::xref_stream_with_object_stream_loads_compressed_catalog ... ok
+test pdf::tests::ascii85_fixture_is_read_natively_without_ocr ... ok
+test pdf::tests::in_process_parser_extracts_text_and_rejects_invalid_input ... ok
+test pdf::tests::in_process_parser_inflates_compressed_streams ... ok
+test pdf::tests::malformed_pdf_and_ocr_limits_fail_closed ... ok
+test pdf::tests::mixed_fixture_keeps_native_page_and_ocrs_only_the_scan ... ok
+test pdf::parser::xref::tests::refused_object_stream_is_decoded_once ... ok
+test pdf::tests::ocr_child_process_respects_deadline ... ok
+test pdf::tests::ocr_jsonl_log_emits_started_and_finished_lines ... ok
+test pdf::tests::ocr_metrics_peak_resident_bytes_is_monotonic_across_requests ... ok
+test pdf::tests::ocr_metrics_record_native_hit_and_render_prometheus_text ... ok
+test pdf::tests::ocr_metrics_record_render_and_recognize_when_observer_fires ... ok
+test pdf::tests::options_allow_long_documents_and_reject_nonsense ... ok
+test pdf::tests::process_adapter_returns_stdout_and_surfaces_failures ... ok
+test pdf::tests::real_reportlab_fixture_extracts_native_text ... ok
+test pdf::tests::rotated_page_extracts_in_reading_order ... ok
+test pdf::tests::mixed_fixture_scan_beyond_the_page_cap_keeps_native_text_and_notes_truncation ... ok
+test pdf::tests::win_ansi_base_encoding_decodes_the_typographic_block ... ok
+test pdf::transcode_populator::tests::complexity_from_minimal_pdf_returns_one_page ... ok
+test pdf::transcode_populator::tests::extract_markdown_with_metadata_splits_pages ... ok
+test pdf::transcode_populator::tests::geometry_fields_round_trip_via_debug ... ok
+test pdf::transcode_populator::tests::geometry_from_minimal_pdf_round_trip ... ok
+test rst::tests::a_border_that_does_not_close_a_simple_table_leaves_a_paragraph ... ok
+test rst::tests::a_simple_table_followed_by_text_is_a_table_and_a_paragraph ... ok
+test rst::tests::an_indented_simple_table_cell_is_a_block_quote ... ok
+test rst::tests::anonymous_targets_and_admonitions ... ok
+test rst::tests::inline_markup_roles_and_links ... ok
+test rst::tests::lists_literal_blocks_and_directives ... ok
+test rst::tests::sections_follow_the_order_of_adornments ... ok
+test rst::tests::tables_footnotes_and_fields ... ok
+test rst::tests::two_simple_tables_with_text_between_are_one_table_as_in_pandoc ... ok
+test rtf::charset::tests::cjk_double_byte_pairs ... ok
+test rtf::charset::tests::cyrillic_greek_hebrew_through_their_code_pages ... ok
+test rtf::charset::tests::dbcs_pair_split_across_pushes ... ok
+test rtf::charset::tests::fcharset_mapping ... ok
+test rtf::charset::tests::incomplete_pair_at_flush_is_a_replacement ... ok
+test rtf::charset::tests::invalid_trail_reports_one_replacement_and_keeps_the_byte ... ok
+test rtf::charset::tests::koi8_and_ibm866 ... ok
+test rtf::charset::tests::mac_roman_high_half ... ok
+test rtf::charset::tests::symbol_font_bullet_and_unmapped ... ok
+test rtf::charset::tests::unknown_and_unsupported_code_pages ... ok
+test rtf::charset::tests::utf8_sequence_split_over_escapes ... ok
+test rtf::charset::tests::windows_1252_latin1_and_smart_quotes ... ok
+test rtf::lexer::tests::backslash_at_end_of_input ... ok
+test rtf::lexer::tests::bin_reads_exact_raw_length ... ok
+test rtf::lexer::tests::bin_truncated_at_end_of_input ... ok
+test rtf::lexer::tests::bin_without_length_or_negative_is_malformed ... ok
+test rtf::lexer::tests::control_symbols ... ok
+test rtf::lexer::tests::control_word_consumes_one_delimiter_space ... ok
+test rtf::lexer::tests::control_word_parameters_signed ... ok
+test rtf::lexer::tests::crlf_between_tokens_is_ignored_and_backslash_crlf_is_par ... ok
+test rtf::lexer::tests::groups_and_plain_text ... ok
+test rtf::lexer::tests::hex_escapes_decode_both_cases ... ok
+test rtf::lexer::tests::huge_parameters_saturate ... ok
+test rtf::lexer::tests::invalid_and_truncated_hex_are_malformed_and_progress ... ok
+test rtf::lexer::tests::lone_minus_is_text_not_a_parameter ... ok
+test rtf::lexer::tests::missing_space_delimiter_is_tolerated ... ok
+test rtf::lexer::tests::offsets_point_at_token_start ... ok
+test rtf::lexer::tests::progress_on_every_byte_pattern ... ok
+test rtf::markdown_in::tests::inline_emphasis_and_escapes ... ok
+test rtf::markdown_in::tests::links_are_recorded ... ok
+test rtf::markdown_in::tests::list_nesting_by_indentation ... ok
+test rtf::markdown_in::tests::pipe_table_header_and_rows ... ok
+test rtf::markdown_in::tests::snake_case_underscores_are_literal ... ok
+test rtf::reader::tests::heading_names_and_sizes ... ok
+test rtf::reader::tests::hyperlink_targets ... ok
+test rtf::reader::tests::ordered_markers ... ok
+test rtf::render::tests::escapes_markup_characters ... ok
+test rtf::render::tests::line_start_escapes ... ok
+test rtf::render::tests::link_destinations_with_spaces_are_bracketed ... ok
+test rtf::render::tests::whitespace_stays_outside_emphasis ... ok
+test rtf::tests::codepages_decode_per_font_and_document ... ok
+test rtf::tests::depth_limit_is_inclusive ... ok
+test rtf::tests::exceeding_a_limit_is_an_explicit_error ... ok
+test rtf::tests::flat_tables_stay_pipe_tables ... ok
+test rtf::tests::footnotes_are_collected_and_headers_are_optional ... ok
+test rtf::tests::golden_markdown_for_every_fixture ... ok
+test rtf::tests::header_error_matches_the_previous_converter ... ok
+test rtf::tests::headings_come_from_levels_styles_and_large_bold_text ... ok
+test rtf::tests::hyperlink_fields_keep_their_targets ... ok
+test rtf::tests::incomplete_multibyte_sequence_is_reported_as_a_warning ... ok
+test rtf::tests::invalid_header_and_unbalanced_close_are_handled ... ok
+test rtf::tests::list_items_carry_level_order_and_marker ... ok
+test rtf::tests::malformed_inputs_warn_and_keep_what_they_can ... ok
+test rtf::tests::markdown_to_rtf_round_trips_through_markdown ... ok
+test rtf::tests::nested_groups_read_to_the_bottom ... ok
+test rtf::tests::nested_tables_are_written_as_html_and_fallback_text_is_dropped ... ok
+test rtf::tests::object_result_is_shown_and_object_data_is_not ... ok
+test rtf::tests::pictures_and_generator_destinations_add_no_text ... ok
+test rtf::tests::plain_text_matches_the_previous_converter_on_inputs_it_handled ... ok
+test rtf::tests::plain_text_rendering_has_no_markup ... ok
+test rtf::tests::random_bytes_never_panic ... ok
+test rtf::tests::shift_jis_lead_bytes_above_9f_pair_with_their_trail ... ok
+test rtf::tests::star_after_formatting_words_is_not_an_ignorable_destination ... ok
+test rtf::tests::surrogate_pair_split_by_a_uc_word_is_one_character ... ok
+test rtf::tests::table_style_and_heading_options_change_rendering ... ok
+test rtf::tests::tables_nest_and_mark_the_header_row ... ok
+test rtf::tests::text_in_a_shape_is_read_and_its_fallback_is_not ... ok
+test pdf::tests::tesseract_fallback_handles_raster_and_unsupported_filter_pdfs ... ok
+test rtf::tests::underline_and_italic_are_recorded_on_runs ... ok
+test rtf::tests::unicode_escapes_skip_fallbacks_and_join_surrogates ... ok
+test rtf::tests::unicode_fallback_does_not_cross_the_end_of_a_group ... ok
+test rtf::tests::unknown_ignorable_destinations_are_skipped ... ok
+test rtf::tests::word_export_metadata_headings_and_paragraphs ... ok
+test rtf::tests::writer_declares_font_table_and_code_page ... ok
+test rtf::tests::writer_escapes_markup_and_uses_unicode_escapes_beyond_cp1252 ... ok
+test rtf::tests::writer_output_is_ascii_and_reads_back_with_the_same_structure ... ok
+test tex_text::tests::accent_on_dotless_i_and_bare_letters ... ok
+test tex_text::tests::accent_tables_are_balanced ... ok
+test tex_text::tests::letter_symbols_and_text_commands ... ok
+test tex_text::tests::malformed_input_never_panics ... ok
+test tex_text::tests::quoted_and_braced_accents_become_unicode ... ok
+test tex_text::tests::tex_ligatures_only_in_tex_mode ... ok
+test tex_text::tests::unknown_accent_combination_uses_combining_mark ... ok
+test tex_text::tests::unknown_control_words_are_kept_as_written ... ok
+test webvtt::tests::a_header_only_file_is_an_empty_transcript ... ok
+test webvtt::tests::accepts_a_bom_and_crlf ... ok
+test webvtt::tests::keeps_the_cue_identifier ... ok
+test webvtt::tests::mutated_and_random_input_never_panics ... ok
+test webvtt::tests::reads_a_cue_with_settings ... ok
+test webvtt::tests::rejects_a_malformed_timestamp ... ok
+test webvtt::tests::rejects_a_missing_header ... ok
+test webvtt::tests::rejects_more_than_one_line_before_the_timing ... ok
+test webvtt::tests::skips_note_style_and_region_blocks ... ok
+test xlsx::tests::parses_shared_and_sparse_cells_in_order ... ok
+test xlsx::tests::rejects_invalid_or_over_expanding_workbooks ... ok
+test xmltree::tests::builds_a_tree_with_entities ... ok
+test pdf::parser::xref::tests::bit_flips_never_panic_or_hang ... ok
+test rtf::tests::truncated_and_mutated_fixtures_never_panic_or_hang ... ok
+test pdf::parser::xref::tests::corpus_mutations_never_panic_or_hang ... ok
+
+test result: ok. 538 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.16s
+
+     Running unittests src/bin/superdocuments.rs (target/debug/deps/superdocuments-4f8dd49d4c9d8820)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/config_builder.rs (target/debug/deps/config_builder-163a4e7190c9eee6)
+
+running 9 tests
+test drift_check_fails_when_an_option_is_missing ... ok
+test builder_catalogue_matches_the_options_struct ... ok
+test drift_check_fails_when_an_option_is_stale ... ok
+test output_choices_are_the_typed_enum ... ok
+test page_renders_every_option_from_the_catalogue ... ok
+test static_build_includes_the_builder ... ok
+test serve_contract_is_not_invented_before_item_370 ... ok
+/bin/tesseract
+test cli_and_library_agree_on_a_fixture ... ok
+/bin/tesseract
+test every_starting_point_converts_its_fixture ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+
+     Running tests/display_fixes.rs (target/debug/deps/display_fixes-af9fe04e644585a4)
+
+running 5 tests
+test embedded_picture_object_leaves_no_placeholder_line ... ok
+test empty_anchors_in_an_epub_do_not_become_empty_links ... ok
+test cells_show_the_text_their_number_format_gives ... ok
+test links_with_text_survive_in_an_epub ... ok
+test embedded_documents_keep_their_attribution ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/doc_binary.rs (target/debug/deps/doc_binary-5fe024b3054b0f38)
+
+running 10 tests
+test foreign_content_under_a_doc_name_is_named_not_misread ... ok
+test encrypted_documents_are_refused_by_name ... ok
+test only_the_main_document_story_is_read ... ok
+test field_instructions_are_dropped_and_results_kept ... ok
+test paragraphs_from_8bit_and_utf16_pieces ... ok
+test second_table_stream_is_used_when_the_fib_says_so ... ok
+test rtf_and_docx_saved_as_doc_are_read_by_content ... ok
+test table_cells_become_a_markdown_table ... ok
+test truncated_and_corrupted_files_error_without_panicking ... ok
+test register_docx_saved_as_doc_is_read_by_content ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/docling_contract.rs (target/debug/deps/docling_contract-aa22e056df6677c8)
+
+running 4 tests
+test graph_export_carries_pages_and_provenance ... ok
+test ast_export_is_valid ... ok
+test real_docling_fixtures_round_trip_through_the_generated_types ... ok
+test markdown_export_is_valid_and_uses_closed_labels ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/images.rs (target/debug/deps/images-5bb9a48f776ccb1d)
+
+running 11 tests
+test docx_drawing_without_a_picture_keeps_its_description_as_text ... ok
+test docx_markdown_places_each_picture_where_its_drawing_is ... ok
+test damaged_and_unsupported_inputs_are_errors_not_panics ... ok
+test docx_images_follow_document_order_with_alt_and_reference ... ok
+test epub_image_manifest_items_with_the_chapter_that_shows_them ... ok
+test entry_names_with_parent_segments_are_refused ... ok
+test odt_picture_with_its_frame_description ... ok
+test files_that_are_not_images_are_left_out ... ok
+test pptx_image_is_recorded_with_its_slide_and_alt_text ... ok
+test xlsx_drawing_picture_is_found_through_the_drawing_relationships ... ok
+test pptx_markdown_references_the_picture_in_its_slide ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/office_real.rs (target/debug/deps/office_real-4ac6b64f0df66973)
+
+running 18 tests
+test a_bullet_list_followed_by_a_numbered_list_is_two_lists ... ok
+test docx_structure_comes_from_styles_numbering_and_tables ... ok
+test epub_with_percent_encoded_spine_hrefs_converts ... ok
+test libreoffice_ods_and_xlsx_agree_on_the_same_data ... ok
+test libreoffice_rtf_heading_with_outline_numbering_is_a_heading_not_a_list_item ... ok
+test libreoffice_docx_keeps_links_footnotes_nested_lists_and_merged_cells ... ok
+test odp_slides_bullets_and_notes_are_kept_apart ... ok
+test odp_written_by_libreoffice_has_titles_and_nested_bullets ... ok
+test odt_spans_keep_the_whitespace_between_words ... ok
+test libreoffice_written_xlsx_and_pptx_read_the_same_content ... ok
+test pptx_chart_title_and_data_are_read ... ok
+test pptx_bullets_inherited_from_the_master_keep_their_nesting ... ok
+test a_package_of_another_office_format_is_an_error_not_empty_markdown ... ok
+test pptx_follows_presentation_order_and_reads_notes_and_tables ... ok
+test pptx_smartart_text_is_read ... ok
+test rtf_merged_cell_written_through_cellx_edges_keeps_its_columns ... ok
+test xlsx_uses_workbook_names_tab_order_dates_and_booleans ... ok
+test entity_references_are_kept_in_every_xml_format ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/pandoc_compat_golden.rs (target/debug/deps/pandoc_compat_golden-fd46dc24af754cb1)
+
+running 2 tests
+test readers_match_the_stored_markdown ... ok
+test citations_match_the_stored_pandoc_citeproc_output ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running tests/pdf_contents_indirect_array.rs (target/debug/deps/pdf_contents_indirect_array-5d1f778a58de783e)
+
+running 4 tests
+test contents_as_single_stream_still_works ... ok
+test contents_as_indirect_array_is_read ... ok
+test contents_as_direct_array_still_works ... ok
+test indirect_array_may_hold_a_reference_to_a_missing_stream ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pdf_native_born_digital.rs (target/debug/deps/pdf_native_born_digital-406c5ab5882109d4)
+
+running 4 tests
+test invoice_is_read_natively ... ok
+test ascii85_stream_is_read_natively ... ok
+test borderless_table_is_read_natively ... ok
+test two_column_is_read_natively ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pdf_page_ocr_routing.rs (target/debug/deps/pdf_page_ocr_routing-bb162489393a9ec7)
+
+running 5 tests
+test born_digital_document_never_starts_ocr ... ok
+test mixed_document_ocrs_only_the_scanned_pages ... ok
+test real_scan_fixture_is_read_by_ocr ... ok
+test stamp_only_scan_pages_are_read_by_ocr ... ok
+test tesseract_runs_with_one_openmp_thread_unless_the_caller_chose ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.64s
+
+     Running tests/pdf_page_rule.rs (target/debug/deps/pdf_page_rule-6d78564b5c1a9d93)
+
+running 4 tests
+test media_box_is_inherited_from_the_pages_node ... ok
+test margined_scan_with_a_stamp_is_routed_to_ocr ... ok
+test page_rule_on_geometry_and_text ... ok
+test scanned_fuzzy_fixture_is_routed_to_ocr ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/scientific_sources.rs (target/debug/deps/scientific_sources-b0d4eb5feac40a3c)
+
+running 25 tests
+test a_bibliography_outside_the_document_directory_is_not_read ... ok
+test a_subfile_that_is_a_whole_document_does_not_end_the_main_one ... ok
+test a_symlink_out_of_the_document_directory_is_not_followed ... ok
+test bib_bytes_without_entries_are_an_error_not_an_empty_document ... ok
+test bib_markdown_links_a_doi_and_follows_crossref ... ok
+test bib_bytes_give_a_readable_markdown_reference_list ... ok
+test convert_bytes_expands_the_documents_macros_inside_math ... ok
+test a_short_paper_converts_to_the_expected_markdown ... ok
+test bbl_only_eprint_cites_by_label_and_lists_the_items ... ok
+test convert_path_falls_back_to_the_bbl_next_to_the_document ... ok
+test csl_json_stays_reachable_next_to_the_markdown_route ... ok
+test dir_files_enforces_size_limits ... ok
+test convert_path_reads_the_project_next_to_the_tex_file ... ok
+test files_that_include_themselves_are_read_once ... ok
+test gzipped_single_tex_file_is_an_eprint ... ok
+test document_cache_accepts_the_scientific_formats ... ok
+test latin1_tex_bytes_are_decoded_not_rejected ... ok
+test input_cannot_escape_the_document_directory ... ok
+test mathml_bytes_give_display_math ... ok
+test tex_bytes_convert_to_markdown_under_every_latex_extension ... ok
+test nested_inputs_stop_at_the_depth_limit ... ok
+test unknown_extensions_and_broken_archives_are_errors ... ok
+test tex_bytes_have_no_file_access_so_inputs_stay_unresolved ... ok
+test convert_path_reads_an_eprint_saved_without_a_document_extension ... ok
+test eprint_tarball_is_read_by_extension_and_by_content ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/xls.rs (target/debug/deps/xls-5d191196f64505c5)
+
+running 7 tests
+test xls_cells_use_their_number_format ... ok
+test xls_1904_epoch_is_applied_once ... ok
+test xls_matches_the_xlsx_export_of_the_same_workbook ... ok
+test xls_sheets_are_in_tab_order_with_values_formulas_and_errors ... ok
+test xls_through_the_document_cache_matches_convert_bytes ... ok
+test xls_shows_numbers_the_way_their_format_shows_them ... ok
+test garbage_and_damaged_xls_are_errors_not_aborts ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/xlsx_typed_cells.rs (target/debug/deps/xlsx_typed_cells-4363e88be7cb7f88)
+
+running 1 test
+test typed_cells_keep_value_and_display ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests superdocuments
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

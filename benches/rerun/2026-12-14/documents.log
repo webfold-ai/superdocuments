@@ -1,0 +1,4 @@
+superdocuments: 45/45 converted; 45 fixtures converted by both; hot median 18.8 us, cold median 0.53 ms
+anydoc: 45/45 converted; 45 fixtures converted by both; hot median 38.4 us, cold median 0.58 ms
+hot: anydoc / superdocuments = 2.04x; cold: anydoc / superdocuments = 1.08x (median over the 45 matched fixtures)
+<out>/documents.json

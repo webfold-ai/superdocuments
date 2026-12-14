@@ -1,0 +1,42 @@
+loaded 17 fixtures from <anydoc>/tests/fixtures
+superdocuments_nofold      high_repeat  workers= 1 docs/s=     18419 peak_rss=  6472 KiB wall=217.16ms cpu=217.13ms
+superdocuments_nofold      high_repeat  workers= 4 docs/s=     62480 peak_rss=  7600 KiB wall=256.08ms cpu=871.82ms
+superdocuments_nofold      high_repeat  workers=16 docs/s=     72219 peak_rss= 11608 KiB wall=886.19ms cpu=3.50s
+superdocuments_nofold      high_repeat  workers=64 docs/s=     85036 peak_rss= 26360 KiB wall=3.01s cpu=14.04s
+superdocuments_nofold      low_repeat   workers= 1 docs/s=     18990 peak_rss= 13732 KiB wall=210.64ms cpu=210.60ms
+superdocuments_nofold      low_repeat   workers= 4 docs/s=     74939 peak_rss= 14156 KiB wall=213.51ms cpu=845.50ms
+superdocuments_nofold      low_repeat   workers=16 docs/s=     73729 peak_rss= 15528 KiB wall=868.04ms cpu=3.39s
+superdocuments_nofold      low_repeat   workers=64 docs/s=     74957 peak_rss= 25648 KiB wall=3.42s cpu=13.62s
+superdocuments_fold_byhash high_repeat  workers= 1 docs/s=   7163056 peak_rss= 14056 KiB wall=27.92ms cpu=27.95ms
+superdocuments_fold_byhash high_repeat  workers= 4 docs/s=  16371809 peak_rss= 14332 KiB wall=48.86ms cpu=111.53ms
+superdocuments_fold_byhash high_repeat  workers=16 docs/s=  23486309 peak_rss= 15344 KiB wall=136.25ms cpu=450.28ms
+superdocuments_fold_byhash high_repeat  workers=64 docs/s=  27882814 peak_rss= 17460 KiB wall=459.06ms cpu=1.81s
+superdocuments_fold_byhash low_repeat   workers= 1 docs/s=   7051347 peak_rss= 13528 KiB wall=28.36ms cpu=28.40ms
+superdocuments_fold_byhash low_repeat   workers= 4 docs/s=  18387917 peak_rss= 13752 KiB wall=43.51ms cpu=113.40ms
+superdocuments_fold_byhash low_repeat   workers=16 docs/s=  24501156 peak_rss= 14736 KiB wall=130.61ms cpu=454.67ms
+superdocuments_fold_byhash low_repeat   workers=64 docs/s=  35657261 peak_rss= 17480 KiB wall=358.97ms cpu=1.85s
+superdocuments_fold_identity high_repeat  workers= 1 docs/s=   7326946 peak_rss= 13540 KiB wall=27.30ms cpu=27.36ms
+superdocuments_fold_identity high_repeat  workers= 4 docs/s=  29334700 peak_rss= 13820 KiB wall=27.27ms cpu=108.69ms
+superdocuments_fold_identity high_repeat  workers=16 docs/s=  26920919 peak_rss= 14924 KiB wall=118.87ms cpu=451.31ms
+superdocuments_fold_identity high_repeat  workers=64 docs/s=  83651578 peak_rss= 18848 KiB wall=153.02ms cpu=1.79s
+superdocuments_fold_identity low_repeat   workers= 1 docs/s=   6951465 peak_rss= 13532 KiB wall=28.77ms cpu=28.79ms
+superdocuments_fold_identity low_repeat   workers= 4 docs/s=  27551898 peak_rss= 13756 KiB wall=29.04ms cpu=115.83ms
+superdocuments_fold_identity low_repeat   workers=16 docs/s=  27002819 peak_rss= 14924 KiB wall=118.51ms cpu=461.95ms
+superdocuments_fold_identity low_repeat   workers=64 docs/s=  26677359 peak_rss= 21044 KiB wall=479.81ms cpu=1.89s
+superdocuments_streaming   high_repeat  workers= 1 docs/s=     18290 peak_rss= 13712 KiB wall=218.69ms cpu=218.59ms
+superdocuments_streaming   high_repeat  workers= 4 docs/s=     72916 peak_rss= 14324 KiB wall=219.43ms cpu=868.34ms
+superdocuments_streaming   high_repeat  workers=16 docs/s=     72888 peak_rss= 16720 KiB wall=878.06ms cpu=3.47s
+superdocuments_streaming   high_repeat  workers=64 docs/s=     84628 peak_rss= 30152 KiB wall=3.02s cpu=14.02s
+superdocuments_streaming   low_repeat   workers= 1 docs/s=     19104 peak_rss= 13676 KiB wall=209.38ms cpu=209.33ms
+superdocuments_streaming   low_repeat   workers= 4 docs/s=     70799 peak_rss= 14284 KiB wall=225.99ms cpu=864.72ms
+superdocuments_streaming   low_repeat   workers=16 docs/s=     75303 peak_rss= 16748 KiB wall=849.90ms cpu=3.40s
+superdocuments_streaming   low_repeat   workers=64 docs/s=     74293 peak_rss= 30644 KiB wall=3.45s cpu=13.76s
+anydoc                     high_repeat  workers= 1 docs/s=      7766 peak_rss= 16296 KiB wall=515.09ms cpu=514.88ms
+anydoc                     high_repeat  workers= 4 docs/s=     29120 peak_rss= 19144 KiB wall=549.45ms cpu=2.11s
+anydoc                     high_repeat  workers=16 docs/s=     30482 peak_rss= 30420 KiB wall=2.10s cpu=8.27s
+anydoc                     high_repeat  workers=64 docs/s=     29646 peak_rss= 70180 KiB wall=8.64s cpu=34.39s
+anydoc                     low_repeat   workers= 1 docs/s=      7887 peak_rss= 17144 KiB wall=507.16ms cpu=507.01ms
+anydoc                     low_repeat   workers= 4 docs/s=     30644 peak_rss= 19968 KiB wall=522.13ms cpu=2.05s
+anydoc                     low_repeat   workers=16 docs/s=     30374 peak_rss= 30808 KiB wall=2.11s cpu=8.33s
+anydoc                     low_repeat   workers=64 docs/s=     30096 peak_rss= 70588 KiB wall=8.51s cpu=34.49s
+<out>/throughput.json

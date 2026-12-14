@@ -1,7 +1,14 @@
 ## [Unreleased]
 
+### Added
+
+- `benches/conversion/`: the conversion benchmark harness - `documents` (per-fixture latency against anydoc), `throughput` (1 to 64 workers, five configurations, against anydoc) and `pdf_text` (character error rate and latency against poppler's `pdftotext` and Tesseract run directly) - with its rerun receipts under `benches/rerun/2026-12-14/`. `docs/BENCHMARKS.md` quotes only those receipts, each with its command, fixtures, machine and date; the README's benchmark section summarises them, and `benches/readme-charts` redraws the charts from them.
+- The copy-voice gate (`work/bin/copy_voice_gate.py`) runs in CI on the README, the benchmarks page and the docs.
+- A CI job builds the benchmark harness from its committed lockfile.
+
 ### Changed
 
+- README: the status blockquote is gone; the quick start goes through the `superdocuments` CLI and its typed options; the benchmark section carries the rerun's numbers and the limits are stated once. The benchmark-suite pages that linked only to private repositories (`docs/SETUP.md`, `RUN.md`, `EVAL.md`, `REPORT.md`) are removed, and every remaining link resolves for an anonymous reader.
 - **OCR no longer needs Poppler.** `pdftoppm` (GPL) is gone from the OCR path: a scanned page is an
   image XObject in the file, so it is handed to Tesseract at its **native resolution** — PNG and JPEG
   unchanged, a CCITT G3/G4 stream wrapped in a one-strip 1-bit TIFF (Leptonica decodes it), 8-bit
@@ -117,7 +124,7 @@ RTF limits: input and output are each limited to 128 MiB, and group nesting to 2
 - `superdocuments::mathml::to_tex`: MathML to TeX for the common presentation elements, using the TeX annotation when present.
 - `superdocuments::pdf::extract_images`: lists embedded image XObjects per page. JPEG data is returned unchanged; 8-bit gray and RGB Flate images are written as PNG (stored deflate, uncompressed). Page rasterisation is not implemented.
 
-Measured, not claimed: the BibTeX reader and the LaTeX reader were checked by 30 and 29 hand-made mutants (BibTeX 30 of 30 detected; LaTeX 27 detected, 2 equivalent). Against pandoc 3.1.3 on 16 LaTeX and 5 BibTeX fixtures, structural counts agree except for one starred figure environment, and pandoc fails on three BibTeX inputs (see `benches/latex-vs-pandoc/`). Parse-and-render takes 0.02 to 0.4 ms in process on these fixtures. Poppler's `pdfimages` agrees on the PDF fixtures (`benches/pdf-images/`).
+Measured: the BibTeX reader and the LaTeX reader were checked by 30 and 29 hand-made mutants (BibTeX 30 of 30 detected; LaTeX 27 detected, 2 equivalent). Against pandoc 3.1.3 on 16 LaTeX and 5 BibTeX fixtures, structural counts agree except for one starred figure environment, and pandoc fails on three BibTeX inputs (see `benches/latex-vs-pandoc/`). Parse-and-render takes 0.02 to 0.4 ms in process on these fixtures. Poppler's `pdfimages` agrees on the PDF fixtures (`benches/pdf-images/`).
 
 Not wired: `convert_bytes` does not accept `tex`, `latex` or `bib`. The new APIs are feature-free and are used directly.
 

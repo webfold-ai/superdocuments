@@ -1,0 +1,5 @@
+    Checking serde_json v1.0.157
+    Checking wirefold v0.1.0 (https://github.com/webfold-ai/wirefold?rev=c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7#c4e9b7d0)
+    Checking sheetfold v0.36.1 (<repo>/sheetfold)
+    Checking superdocuments v0.9.1 (<repo>)
+    Finished `dev` profile [unoptimized] target(s) in 11.61s

@@ -1,0 +1,4 @@
+      1 error: could not compile `superdocuments` (lib test) due to 3 previous errors
+      1 error: could not compile `superdocuments` (lib) due to 3 previous errors
+      1 error: this `if` can be collapsed into the outer `match`
+      2 error: this loop could be written as a `while let` loop
