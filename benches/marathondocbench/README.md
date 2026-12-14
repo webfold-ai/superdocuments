@@ -68,4 +68,3 @@ book, not tested: its pages are 1812 px tall and webfold rendered them at a long
   `score_official.md` has the exact steps. Until then there is no comparable number.
 * Two of 100 documents. The full set is about 18,000 pages; at the measured 1.1 to 3.5 s per page that is 5 to 17 hours per system on one core.
 * No vision-language model baseline, and no layout-aware path (the superdocuments `DocumentGraph` is the place to start).
-* Registering the lane in `ptyktos-evals` (`registry.toml`) and an spbench entry point: neither repository was available in this session.

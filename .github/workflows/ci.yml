@@ -20,15 +20,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Authenticate private git dependencies
+      - name: Authenticate git dependencies
         env:
           SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
         run: |
-          # wirefold is a private repository. With the token configured, git
-          # fetches them as the token's owner; without it the job warns and the fetch fails
-          # as before, so a missing secret is visible instead of silently ignored.
+          # The git dependencies (wirefold, apeiron, transcode) are public. A fork whose
+          # dependencies need a token sets it here; without the secret this step is a no-op and
+          # the fetch runs anonymously, so a missing secret is visible instead of silently ignored.
           if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
-            echo "::warning::CARGO_SUBSTRATE_TOKEN is not configured; private git dependencies cannot be fetched"
+            echo "::notice::CARGO_SUBSTRATE_TOKEN is not configured; git dependencies are fetched anonymously"
             exit 0
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
@@ -46,6 +46,35 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
+  copy-voice:
+    name: Copy-voice gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: README, benchmarks page and docs
+        run: >-
+          python3 work/bin/copy_voice_gate.py README.md docs/BENCHMARKS.md docs/OPENSSF.md
+          docs/ARCHITECTURE.md docs/EPUB.md docs/CITEPROC.md docs/RELEASING.md
+          docs/SUPPLY-CHAIN.md CONTRIBUTING.md SECURITY.md benches/README.md
+          benches/conversion/README.md CHANGELOG.md
+      - name: Format matrix (a per-claim evidence table: refused phrases only)
+        run: python3 work/bin/copy_voice_gate.py --evidence-budget 10000 docs/FORMATS.md
+
+  bench-harness:
+    name: Benchmark harness builds from its lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@599c45df1a24c1c63ae1129a7e59f46654b8fb66 # 1.89.0 branch head
+        with:
+          toolchain: stable
+      - name: Build benches/conversion (--locked)
+        run: cargo build --release --locked --manifest-path benches/conversion/Cargo.toml
+
   language-bindings:
     name: Python and WebAssembly bindings
     runs-on: ubuntu-latest
@@ -53,12 +82,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Authenticate private git dependencies
+      - name: Authenticate git dependencies
         env:
           SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
         run: |
+          # The git dependencies (wirefold, apeiron, transcode) are public. A fork whose
+          # dependencies need a token sets it here; without the secret this step is a no-op and
+          # the fetch runs anonymously, so a missing secret is visible instead of silently ignored.
           if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
-            echo "::warning::CARGO_SUBSTRATE_TOKEN is not configured; private git dependencies cannot be fetched"
+            echo "::notice::CARGO_SUBSTRATE_TOKEN is not configured; git dependencies are fetched anonymously"
             exit 0
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"

@@ -1,0 +1,49 @@
+# Copy voice gate - refused patterns.
+#
+# One rule per line:  kind<TAB>value<TAB>label
+#   phrase          a literal, case-insensitive sentence fragment
+#   regex           a case-insensitive regular expression, any section
+#   regex_benefit   a case-insensitive regular expression, benefit/feature sections only
+#
+# The gate reports the longest match in a sentence, so a specific sentence
+# beats the generic fragment it contains. Edit this file, not the script.
+#
+# Seed set: real sentences from webfold.ai, 2026-12-11 (the webfold gate, verbatim) plus the framings
+# refused in this repository by Orca item 541 (README status blockquote, benchmarks preamble).
+phrase	without mistaking a walkthrough for a live swarm controller	walkthrough-vs-live-controller
+phrase	without mistaking	without-mistaking
+phrase	narrower evidence than	narrower-evidence-than
+phrase	Enforced budgets are not claimed	enforced-budgets-not-claimed
+phrase	Reported staging checks	reported-staging-checks
+phrase	remains a private-beta evaluation	remains-private-beta-evaluation
+phrase	does not qualify	does-not-qualify
+phrase	is not a live audit-trail guarantee	not-audit-trail-guarantee
+phrase	not its entire identity	not-entire-identity
+phrase	not claimed	not-claimed
+phrase	not a guarantee	not-a-guarantee
+
+# Disclaimer-form families: the shape of the disease, not just the sentences.
+regex	^\s*It does not\b	disclaimer-form-it-does-not
+regex	\bare not claimed\b	disclaimer-form-are-not-claimed
+regex_benefit	\bis not a\b	negation-in-benefit
+
+# Framings refused in superdocuments (owner order 2026-12-14): no research-build, preview,
+# unstable or not-production-ready framing; no pointing at evidence an outside reader cannot check.
+phrase	research build	research-build
+phrase	not production-ready	not-production-ready
+phrase	production-ready	production-ready-framing
+phrase	may change without notice	may-change-without-notice
+phrase	separate repository that is not public	private-evidence-repository
+phrase	is not public	not-public-evidence
+phrase	do not quote	do-not-quote
+phrase	cannot be checked from	cannot-be-checked-from-here
+phrase	treat them as	treat-as-reported
+phrase	reported results, not as verified	reported-not-verified
+phrase	test suite was not run	test-suite-not-run
+phrase	was not run when	was-not-run-when
+phrase	hardened toward	hardened-toward
+phrase	known gaps	known-gaps-list
+regex	\bunstable\b	unstable
+regex	\b(early|technology|limited|developer|private)[- ]preview\b	preview-framing
+regex	\bpreview (build|release|feature)\b	preview-framing
+regex	\bnot yet production\b	not-yet-production

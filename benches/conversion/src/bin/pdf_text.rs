@@ -488,7 +488,7 @@ fn run() -> Result<(), String> {
         let tool_rows: Vec<&Value> = rows.iter().filter(|r| r["tool"] == tool.name()).collect();
         let recovered = tool_rows.iter().filter(|r| r["output_alnum_chars"].as_u64().unwrap_or(0) > 0).count();
         let mut ms: Vec<f64> = tool_rows.iter().filter_map(|r| r["median_ms"].as_f64()).collect();
-        let mut cers: Vec<f64> = tool_rows
+        let cers: Vec<f64> = tool_rows
             .iter()
             .filter(|r| r["output_alnum_chars"].as_u64().unwrap_or(0) > 0)
             .filter_map(|r| r["cer"].as_f64())

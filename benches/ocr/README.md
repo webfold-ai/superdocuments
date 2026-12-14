@@ -1,10 +1,11 @@
 # OCR inference-stack benchmark
 
-Companion to [`superdocuments/`](https://github.com/Ptyktos/superdocuments) and
-the local [`ai-gateway/`](https://github.com/Ptyktos/ai-gateway) vendoring.
+Companion to [`superdocuments/`](https://github.com/webfold-ai/superdocuments) and
+the [`ai-gateway/`](https://github.com/webfold-ai/ai-gateway) vendoring.
 Measures inference-stack OCR — seven targets — on the same fixture corpus as
 the CPU baselines in
-[`webfold-bench/bench/ocr-vs-incumbents/`](https://github.com/Ptyktos/webfold-bench).
+[`benches/conversion/`](../conversion/README.md) in this repository (the PDF-to-text
+harness with its committed receipts).
 
 ## Targets
 
@@ -24,8 +25,8 @@ the CPU baselines in
 | `surya-ocr` | subprocess (`surya_ocr`) | — | [`datalab-to/surya`](https://github.com/datalab-to/surya) (21k★, Apache-2.0 code / OpenRAIL-M weights). OCR + layout + reading order + tables in 90+ languages. First run downloads ~3 GB of weights and starts a vllm/llama-server. |
 | `candle-qwen-serve` | HTTP (`/v1/chat/completions`) | `http://localhost:38080/v1` | In-tree `services/candle-serve` (currently a deterministic echo stub; real Qwen2.5 model load deferred). Sub HTTP service per "eventually our own" — model lives in a separate process so the bench doesn't drag candle into its build. |
 | `llama-cpp-server` | HTTP (`/v1/chat/completions`) | `http://localhost:8081/v1` | Official `llama-server` binary from [ggerganov/llama.cpp](https://github.com/ggerganov/llama.cpp) (16k★, MIT). Run as `./llama-server -m model.gguf --port 8081`. Lightweight GGUF runtime. |
-| `peregrine-ng` | HTTP (`/v1/chat/completions`) | `http://localhost:38100/v1` | Ptyktos Rust-native GGUF inference engine extracted from Bedrock (`peregrine-ng` crate, MIT). Qwen2.5/Qwen3.5 family. |
-| `modelfold-serve` | HTTP (`/v1/chat/completions`) | `http://localhost:38200/v1` | Ptyktos ML primitives substrate (`modelfold` crate, Apache-2.0) — GPU kernels + quantization + training fold. The companion server exposes checkpoints over OpenAI-compat. |
+| `peregrine-ng` | HTTP (`/v1/chat/completions`) | `http://localhost:38100/v1` | Webfold's Rust-native GGUF inference engine (`peregrine-ng` crate, MIT). Qwen2.5/Qwen3.5 family. |
+| `modelfold-serve` | HTTP (`/v1/chat/completions`) | `http://localhost:38200/v1` | Webfold's ML primitives substrate (`modelfold` crate, Apache-2.0) — GPU kernels + quantization + training fold. The companion server exposes checkpoints over OpenAI-compat. |
 
 `target_available()` does a cheap `/v1/models` probe so unreachable gateways
 report `UNREACHABLE` rather than wasting a chat-completion budget.
@@ -167,7 +168,7 @@ v2.20+ and `nvidia-container-toolkit` on the host.
 
 ### Building both binaries
 
-The alpine compose runs `ai-gateway` natively (its private-git-deps make
+The alpine compose runs `ai-gateway` natively (its git dependencies make
 it inconvenient to dockerize). Build the ai-gateway binary first:
 
 ```sh
@@ -210,7 +211,7 @@ gateway.
 | `Dockerfile.alpine` + `docker-compose.alpine.yml` | ✅ written, smoke builds clean on this host |
 | `Dockerfile.cuda-slim` + `docker-compose.gpu.yml` | ✅ written, builds on this host (no GPU here) |
 | `contrib/install-native.sh` + systemd unit | ✅ written |
-| Adversarial fixture corpus | ⏳ pending — `webfold-bench/bench/ocr-vs-incumbents/make_adversarial.py` already generates the same set we want here |
+| Adversarial fixture corpus | ⏳ pending — `tests/fixtures/make_adversarial.py` in the crate already generates the same set we want here |
 | `candle-qwen2.5-vl` vision-tower port | ⏳ deferred — needs custom architecture in `candle-transformers`; multi-week |
 | GPU SGLang / vLLM serving PaddleOCR-VL / GLM-OCR / olmOCR | ⏳ blocked on GPU host (this host has no NVIDIA) |
 | Full `parse-bench` 5-dimension scoring against `text_content.jsonl` / `table.jsonl` rules | ⏳ follow-up — wire parse-bench's published rule files into our JSON output |
@@ -219,7 +220,7 @@ gateway.
 ## What this is NOT
 
 - **Not a Tesseract / Poppler / `pdftotext` benchmark.** Those live in
-  `webfold-bench/bench/ocr-vs-incumbents/`. Different layer (CPU baseline vs
+  [`benches/conversion/`](../conversion/README.md). Different layer (CPU baseline vs
   inference serving).
 - **Not a quality model leaderboard.** We're not claiming PaddleOCR-VL beats
   Tesseract — we're measuring what happens when each runs at production

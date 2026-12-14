@@ -337,10 +337,11 @@ fn run() -> Result<(), String> {
     eprintln!("loaded {} fixtures from {}", fixtures.len(), root.display());
 
     let mut rows = Vec::new();
-    for cfg in configs {
+    for cfg in configs.iter().copied() {
         for workload in Workload::all() {
             for n_workers in &workers {
                 let barrier = Arc::new(Barrier::new(n_workers + 1));
+                let n_workers = *n_workers;
 
                 let (peak_rss, total_read_kib, total_write_kib, total_docs, total_bytes, wall, cpu) = {
                     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -360,12 +361,12 @@ fn run() -> Result<(), String> {
                     });
 
                     let mut handles = Vec::new();
-                    for _ in 0..*n_workers {
+                    for _ in 0..n_workers {
                         let f = fixtures.clone();
                         let b = barrier.clone();
                         handles.push(thread::spawn(move || {
                             let cpu_start = cpu_time();
-                            let r = worker(cfg, workload, &f, b, *n_workers, docs_per_worker);
+                            let r = worker(cfg, workload, &f, b, n_workers, docs_per_worker);
                             (r, cpu_time().saturating_sub(cpu_start))
                         }));
                     }

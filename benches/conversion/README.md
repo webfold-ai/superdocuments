@@ -45,7 +45,7 @@ measured the same bytes.
 - **Hot latency** converts the same bytes `iterations` times back to back with the output consumed
   by `black_box`, takes the mean, and reports the median of `samples` such means after `warmup`
   calls. The corpus number is the median of the per-fixture medians over the fixtures both tools
-  converted. Quality is conversion success only; it is not a fidelity score.
+  converted. Quality is conversion success only; fidelity is scored by the PDF harness, not here.
 - **Throughput** releases N workers at a barrier and divides the documents converted by the wall
   time to the last worker finishing. `superdocuments_fold_*` build the cache inside the worker (the
   first lift is timed) and compute identities once per fixture before the timed region.

@@ -7,7 +7,7 @@ time. Each chapter is read and converted separately, but `extract_text`
 accumulates the whole result in one `String`, capped at 64 MiB.
 
 This document is the *substrate* half of the EPUB story. The webfold
-client side lives in `Ptyktos/webfold/docs/EPUB-WALK.md`.
+client side lives in [`webfold/docs/EPUB-WALK.md`](https://github.com/webfold-ai/webfold/blob/main/docs/EPUB-WALK.md).
 
 ## What is in scope
 
@@ -25,7 +25,7 @@ client side lives in `Ptyktos/webfold/docs/EPUB-WALK.md`.
 - PDF or DOCX (those are the EPUB viewer's sibling download formats
   and are handled by their own modules).
 - Network acquisition. The substrate takes bytes; the fetch is the
-  caller's job (`webfold fetch` in the Ptyktos stack).
+  caller's job (`webfold fetch` in the webfold stack).
 
 ## Public surface
 
@@ -161,12 +161,11 @@ Seven unit tests in `src/epub.rs`:
 
 ## Where the EPUB came from
 
-The 2026-10-07 VoIP regulatory dogfood record
-(`Ptyktos/webfold/bench/dogfood/2026-10-07-voip-regulatory/dogfood-webfold.md`)
-flagged two gaps (Gap #1+#2) about `legislation.gov.au` `*/text` URLs
+The 2026-10-07 VoIP regulatory dogfood run flagged two gaps (Gap #1+#2) about
+`legislation.gov.au` `*/text` URLs
 returning only the EPUB TOC. The owner's correction to the originating
 task made it clear the gap was general, not legislation-specific: any
 site that publishes an EPUB needs the same walk. This module is the
 substrate change; the client wiring lives in
-`Ptyktos/webfold/src/main.rs` and is documented in
-`Ptyktos/webfold/docs/EPUB-WALK.md`.
+[`webfold/src/main.rs`](https://github.com/webfold-ai/webfold/blob/main/src/main.rs)
+and is documented in the EPUB walk named above.
