@@ -5,7 +5,7 @@ members = ["sheetfold", "superdocuments_bindings"]
 # lockfiles (they pin the superdocuments revision they measure, so they must not
 # inherit this workspace's lock); exclude them so `cargo` run inside them resolves
 # against their own manifests.
-exclude = ["sheetfold/fuzz", "benches/ocr", "benches/services/candle-serve"]
+exclude = ["sheetfold/fuzz", "benches/ocr", "benches/services/candle-serve", "benches/conversion"]
 
 [package]
 name = "superdocuments"
