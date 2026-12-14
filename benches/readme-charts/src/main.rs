@@ -52,7 +52,7 @@ fn number(row: &Value, key: &str) -> Option<f64> {
 
 /// CER by fixture and tool from `pdf-text.json`. Rows with no score (the tool produced no text)
 /// are absent: a missing bar means no output. `superdocuments` is the shipped route.
-fn chart_pdf_cer(report: &Value, date: &str, fixtures: u64) -> Result<(), Box<dyn Error>> {
+fn chart_pdf_cer(report: &Value, date: &str, _fixtures: u64) -> Result<(), Box<dyn Error>> {
     let mut fixture: Vec<&str> = Vec::new();
     let mut cer: Vec<f64> = Vec::new();
     let mut tool: Vec<&str> = Vec::new();
@@ -69,7 +69,7 @@ fn chart_pdf_cer(report: &Value, date: &str, fixtures: u64) -> Result<(), Box<dy
             tool.push(label);
         }
     }
-    let title = format!("PDF to text, accuracy by tool ({date}, {fixtures} fixtures)");
+    let title = format!("PDF to text: accuracy ({date})");
     chart!(fixture, cer, tool)?
         .mark_bar()?
         .encode((
@@ -84,7 +84,7 @@ fn chart_pdf_cer(report: &Value, date: &str, fixtures: u64) -> Result<(), Box<dy
 }
 
 /// Median wall time per call, milliseconds, log scale, from `pdf-text.json`: every tool.
-fn chart_pdf_latency(report: &Value, date: &str, fixtures: u64) -> Result<(), Box<dyn Error>> {
+fn chart_pdf_latency(report: &Value, date: &str, _fixtures: u64) -> Result<(), Box<dyn Error>> {
     let mut fixture: Vec<&str> = Vec::new();
     let mut ms: Vec<f64> = Vec::new();
     let mut tool: Vec<&str> = Vec::new();
@@ -102,7 +102,7 @@ fn chart_pdf_latency(report: &Value, date: &str, fixtures: u64) -> Result<(), Bo
             tool.push(label);
         }
     }
-    let title = format!("PDF to text, latency by tool ({date}, {fixtures} fixtures)");
+    let title = format!("PDF to text: latency ({date})");
     chart!(fixture, ms, tool)?
         .mark_bar()?
         .encode((
@@ -132,7 +132,7 @@ fn chart_hot_latency(report: &Value, date: &str) -> Result<(), Box<dyn Error>> {
             tool.push(label);
         }
     }
-    let title = format!("In-process conversion, hot median per fixture ({date})");
+    let title = format!("Hot latency per fixture ({date})");
     chart!(series, microseconds, tool)?
         .mark_bar()?
         .encode((
@@ -178,7 +178,7 @@ fn chart_throughput(report: &Value, date: &str) -> Result<(), Box<dyn Error>> {
             }
         }
     }
-    let title = format!("Sustained throughput, no cache ({date})");
+    let title = format!("Throughput, no cache ({date})");
     chart!(x, y, tool)?
         .mark_bar()?
         .encode((

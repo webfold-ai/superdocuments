@@ -63,6 +63,9 @@ impl Tool {
         [Self::Native, Self::Shipped, Self::Pdftotext, Self::TesseractDirect]
     }
 
+    /// Column order of the Markdown table: the shipped route first.
+    const TABLE_ORDER: [Self; 4] = [Self::Shipped, Self::Native, Self::Pdftotext, Self::TesseractDirect];
+
     fn subprocess(self) -> Option<&'static str> {
         match self {
             Self::Pdftotext => Some("pdftotext"),
@@ -464,7 +467,7 @@ fn run() -> Result<(), String> {
     for fixture in &fixtures {
         let name = fixture.path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let mut cells = Vec::new();
-        for tool in Tool::all() {
+        for tool in Tool::TABLE_ORDER {
             let row = rows
                 .iter()
                 .find(|r| r["tool"] == tool.name() && r["fixture"] == name)
