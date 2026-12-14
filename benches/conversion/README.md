@@ -30,7 +30,7 @@ B=benches/conversion/target/release
 taskset -c 1 $B/documents --fixtures <anydoc>/tests/fixtures --out documents.json \
   --manifest documents-fixtures-sha256.txt --warmup 2 --samples 7 --iterations 20
 # 2. Throughput over the csv, xlsx and docx fixtures of the same corpus
-$B/throughput --fixtures <anydoc>/tests/fixtures --out throughput.json --workers 1,4,16,64 --docs-per-worker 4000
+$B/throughput --fixtures <anydoc>/tests/fixtures --out throughput.json --workers 1,4,16,64 --docs-per-worker 4000 --cache-docs-multiplier 50
 # 3. PDF to text on this crate's eight fixtures with ground truth
 $B/pdf_text --fixtures tests/fixtures --out pdf-text.json --manifest pdf-text-fixtures-sha256.txt \
   --warmup 1 --samples 5 --iterations 2
@@ -47,7 +47,8 @@ measured the same bytes.
   calls. The corpus number is the median of the per-fixture medians over the fixtures both tools
   converted. Quality is conversion success only; fidelity is scored by the PDF harness, not here.
 - **Throughput** releases N workers at a barrier and divides the documents converted by the wall
-  time to the last worker finishing. `superdocuments_fold_*` build the cache inside the worker (the
+  time to the last worker finishing; the two cache configurations convert `--cache-docs-multiplier`
+  times as many documents per worker, because 4,000 would finish in milliseconds. `superdocuments_fold_*` build the cache inside the worker (the
   first lift is timed) and compute identities once per fixture before the timed region.
 - **CER** is the alphanumeric-lowercase Levenshtein distance over the reference length, page
   markers dropped, `null` when either side is empty. `pdftotext` runs with `-layout -nopgbrk`;

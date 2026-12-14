@@ -1,7 +1,8 @@
 //! Sustained conversion throughput under concurrent load: superdocuments against anydoc.
 //!
 //! N worker threads start together at a barrier and each converts `--docs-per-worker` documents
-//! drawn from a pool of csv, xlsx and docx fixtures; throughput is the total documents divided by
+//! drawn from a pool of csv, xlsx and docx fixtures (`--cache-docs-multiplier` times as many for the
+//! two cache configurations, which would otherwise finish in milliseconds); throughput is the total documents divided by
 //! the wall time from barrier release to the last worker finishing. A monitor thread polls
 //! `/proc/self/statm` every 4 ms for peak RSS and `/proc/self/io` for bytes read and written.
 //!
@@ -20,7 +21,7 @@
 //!
 //! ```text
 //! throughput --fixtures <anydoc>/tests/fixtures --out throughput.json
-//!            [--workers 1,4,16,64] [--docs-per-worker 4000] [--configs a,b,c]
+//!            [--workers 1,4,16,64] [--docs-per-worker 4000] [--cache-docs-multiplier 50] [--configs a,b,c]
 //! ```
 //! Linux only (`/proc`, `CLOCK_THREAD_CPUTIME_ID`).
 
@@ -189,7 +190,7 @@ fn worker(
     fixtures: &[Fixture],
     barrier: Arc<Barrier>,
     n_workers: usize,
-    docs_per_worker: usize,
+    docs: usize,
 ) -> Result<(u64, u64, Duration), String> {
     let pool_size = fixtures.len();
     if pool_size == 0 {
@@ -218,7 +219,7 @@ fn worker(
     let start = Instant::now();
     let mut total_bytes: u64 = 0;
     let mut docs: u64 = 0;
-    for i in 0..docs_per_worker {
+    for i in 0..docs {
         let pick = match workload {
             Workload::HighRepeat => i % pool_size,
             Workload::LowRepeat => pseudo_rand(i, n_workers) % pool_size,
@@ -323,6 +324,12 @@ fn run() -> Result<(), String> {
     let docs_per_worker: usize = option(&args, "--docs-per-worker", "4000")
         .parse()
         .map_err(|e: std::num::ParseIntError| format!("--docs-per-worker: {e}"))?;
+    let cache_multiplier: usize = option(&args, "--cache-docs-multiplier", "50")
+        .parse()
+        .map_err(|e: std::num::ParseIntError| format!("--cache-docs-multiplier: {e}"))?;
+    if cache_multiplier == 0 {
+        return Err("--cache-docs-multiplier must be positive".into());
+    }
     let configs: Vec<Config> = match option(&args, "--configs", "").is_empty() {
         true => Config::all().to_vec(),
         false => parse_list(&option(&args, "--configs", ""), Config::parse)?,
@@ -342,6 +349,13 @@ fn run() -> Result<(), String> {
             for n_workers in &workers {
                 let barrier = Arc::new(Barrier::new(n_workers + 1));
                 let n_workers = *n_workers;
+                // The cache configurations finish 4,000 documents in a few milliseconds; give them
+                // `cache_multiplier` times the documents so the cell lasts long enough to time.
+                let docs = if matches!(cfg, Config::FoldByHash | Config::FoldIdentity) {
+                    docs_per_worker.saturating_mul(cache_multiplier)
+                } else {
+                    docs_per_worker
+                };
 
                 let (peak_rss, total_read_kib, total_write_kib, total_docs, total_bytes, wall, cpu) = {
                     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -366,7 +380,7 @@ fn run() -> Result<(), String> {
                         let b = barrier.clone();
                         handles.push(thread::spawn(move || {
                             let cpu_start = cpu_time();
-                            let r = worker(cfg, workload, &f, b, n_workers, docs_per_worker);
+                            let r = worker(cfg, workload, &f, b, n_workers, docs);
                             (r, cpu_time().saturating_sub(cpu_start))
                         }));
                     }
@@ -411,7 +425,7 @@ fn run() -> Result<(), String> {
                     "config": cfg.name(),
                     "workload": workload.name(),
                     "n_workers": n_workers,
-                    "docs_per_worker": docs_per_worker,
+                    "docs_per_worker": docs,
                     "total_docs": total_docs,
                     "total_input_bytes": total_bytes,
                     "wall_secs": wall_secs,
@@ -433,6 +447,7 @@ fn run() -> Result<(), String> {
         "streaming_formats": FIXTURE_DIRS,
         "pool_size": fixtures.len(),
         "docs_per_worker": docs_per_worker,
+        "cache_docs_multiplier": cache_multiplier,
         "workers": workers,
         "configurations": configs.iter().map(|c| json!({"name": c.name(), "path": c.describe()})).collect::<Vec<_>>(),
         "workload_shapes": [
