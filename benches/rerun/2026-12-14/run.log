@@ -1,0 +1,222 @@
+# item 541 rerun, round 6 (receipt of record), started 2026-12-14T21:34:36Z
+[21:34:36] apt
+apt-update-exit=0
+apt-exit=0
+[21:35:03] rustup
+rustup-download-exit=0
+rustup-exit=0
+components-exit=0
+toolchain-1.89.0-exit=0
+rustc 1.97.0 (2d8144b78 2026-07-07)
+rustfmt 1.9.0-stable (2d8144b788 2026-07-07)
+clippy 0.1.97 (2d8144b788 2026-07-07)
+cargo 1.89.0 (c24e10642 2025-06-23)
+clippy 0.1.89 (29483883ee 2025-08-04)
+rustfmt 1.8.0-stable (29483883ee 2025-08-04)
+[21:35:25] clones
+clone-exit=0
+superdocuments_head=dc5779362199a138f1396db4afac2d51411c0c30
+anydoc-clone-exit=0
+anydoc-checkout-exit=0
+anydoc_head=6feb6c2aedd69b97fa8af112ffeb187dcf79986e
+[21:35:28] cargo fmt --all -- --check (CI toolchain 1.89.0)
+fmt-exit=0
+fmt-1.97-exit=0
+[21:35:29] cargo +1.89.0 test --locked (CI toolchain)
+test-exit=0
+test result: ok. 538 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.16s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.64s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+[21:36:23] cargo test --locked (1.97.0)
+test-1.97-exit=0
+test result: ok. 538 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.68s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.65s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+[21:37:02] cargo +1.89.0 clippy --locked --all-targets -- -D warnings (CI toolchain)
+clippy-exit=0
+clippy-warning-error-lines=0
+[21:37:13] clippy 1.97.0 on the branch and on main (parity of pre-existing lints)
+clippy-1.97-branch-exit=101
+clippy-1.97-branch-errors=5
+main-clone-exit=0 main_head=cf745fd
+clippy-1.97-main-exit=101
+clippy-1.97-main-errors=5
+      1 error: could not compile `superdocuments` (lib test) due to 3 previous errors
+      1 error: could not compile `superdocuments` (lib) due to 3 previous errors
+      1 error: this `if` can be collapsed into the outer `match`
+      2 error: this loop could be written as a `while let` loop
+      1 error: could not compile `superdocuments` (lib test) due to 3 previous errors
+      1 error: could not compile `superdocuments` (lib) due to 3 previous errors
+      1 error: this `if` can be collapsed into the outer `match`
+      2 error: this loop could be written as a `while let` loop
+[21:37:39] harness build (benches/conversion, --locked)
+harness-build-exit=0
+   Compiling anydoc v0.2.5 (https://github.com/firecrawl/anydoc?rev=6feb6c2aedd69b97fa8af112ffeb187dcf79986e#6feb6c2a)
+   Compiling superdocuments-conversion-bench v0.1.0 (<repo>/benches/conversion)
+    Finished `release` profile [optimized] target(s) in 2m 19s
+[21:39:59] documents (pinned to one logical core, the first the container allows)
+pin-cpu=0 affinity=0,7,12,14
+documents-exit=0
+superdocuments: 45/45 converted; 45 fixtures converted by both; hot median 18.8 us, cold median 0.53 ms
+anydoc: 45/45 converted; 45 fixtures converted by both; hot median 38.4 us, cold median 0.58 ms
+hot: anydoc / superdocuments = 2.04x; cold: anydoc / superdocuments = 1.08x (median over the 45 matched fixtures)
+<out>/documents.json
+[21:40:01] throughput
+throughput-exit=0
+loaded 17 fixtures from <anydoc>/tests/fixtures
+superdocuments_nofold      high_repeat  workers= 1 docs/s=     18419 peak_rss=  6472 KiB wall=217.16ms cpu=217.13ms
+superdocuments_nofold      high_repeat  workers= 4 docs/s=     62480 peak_rss=  7600 KiB wall=256.08ms cpu=871.82ms
+superdocuments_nofold      high_repeat  workers=16 docs/s=     72219 peak_rss= 11608 KiB wall=886.19ms cpu=3.50s
+superdocuments_nofold      high_repeat  workers=64 docs/s=     85036 peak_rss= 26360 KiB wall=3.01s cpu=14.04s
+superdocuments_nofold      low_repeat   workers= 1 docs/s=     18990 peak_rss= 13732 KiB wall=210.64ms cpu=210.60ms
+superdocuments_nofold      low_repeat   workers= 4 docs/s=     74939 peak_rss= 14156 KiB wall=213.51ms cpu=845.50ms
+superdocuments_nofold      low_repeat   workers=16 docs/s=     73729 peak_rss= 15528 KiB wall=868.04ms cpu=3.39s
+superdocuments_nofold      low_repeat   workers=64 docs/s=     74957 peak_rss= 25648 KiB wall=3.42s cpu=13.62s
+superdocuments_fold_byhash high_repeat  workers= 1 docs/s=   7163056 peak_rss= 14056 KiB wall=27.92ms cpu=27.95ms
+superdocuments_fold_byhash high_repeat  workers= 4 docs/s=  16371809 peak_rss= 14332 KiB wall=48.86ms cpu=111.53ms
+superdocuments_fold_byhash high_repeat  workers=16 docs/s=  23486309 peak_rss= 15344 KiB wall=136.25ms cpu=450.28ms
+superdocuments_fold_byhash high_repeat  workers=64 docs/s=  27882814 peak_rss= 17460 KiB wall=459.06ms cpu=1.81s
+superdocuments_fold_byhash low_repeat   workers= 1 docs/s=   7051347 peak_rss= 13528 KiB wall=28.36ms cpu=28.40ms
+superdocuments_fold_byhash low_repeat   workers= 4 docs/s=  18387917 peak_rss= 13752 KiB wall=43.51ms cpu=113.40ms
+superdocuments_fold_byhash low_repeat   workers=16 docs/s=  24501156 peak_rss= 14736 KiB wall=130.61ms cpu=454.67ms
+superdocuments_fold_byhash low_repeat   workers=64 docs/s=  35657261 peak_rss= 17480 KiB wall=358.97ms cpu=1.85s
+superdocuments_fold_identity high_repeat  workers= 1 docs/s=   7326946 peak_rss= 13540 KiB wall=27.30ms cpu=27.36ms
+superdocuments_fold_identity high_repeat  workers= 4 docs/s=  29334700 peak_rss= 13820 KiB wall=27.27ms cpu=108.69ms
+superdocuments_fold_identity high_repeat  workers=16 docs/s=  26920919 peak_rss= 14924 KiB wall=118.87ms cpu=451.31ms
+superdocuments_fold_identity high_repeat  workers=64 docs/s=  83651578 peak_rss= 18848 KiB wall=153.02ms cpu=1.79s
+superdocuments_fold_identity low_repeat   workers= 1 docs/s=   6951465 peak_rss= 13532 KiB wall=28.77ms cpu=28.79ms
+superdocuments_fold_identity low_repeat   workers= 4 docs/s=  27551898 peak_rss= 13756 KiB wall=29.04ms cpu=115.83ms
+superdocuments_fold_identity low_repeat   workers=16 docs/s=  27002819 peak_rss= 14924 KiB wall=118.51ms cpu=461.95ms
+superdocuments_fold_identity low_repeat   workers=64 docs/s=  26677359 peak_rss= 21044 KiB wall=479.81ms cpu=1.89s
+superdocuments_streaming   high_repeat  workers= 1 docs/s=     18290 peak_rss= 13712 KiB wall=218.69ms cpu=218.59ms
+superdocuments_streaming   high_repeat  workers= 4 docs/s=     72916 peak_rss= 14324 KiB wall=219.43ms cpu=868.34ms
+superdocuments_streaming   high_repeat  workers=16 docs/s=     72888 peak_rss= 16720 KiB wall=878.06ms cpu=3.47s
+superdocuments_streaming   high_repeat  workers=64 docs/s=     84628 peak_rss= 30152 KiB wall=3.02s cpu=14.02s
+superdocuments_streaming   low_repeat   workers= 1 docs/s=     19104 peak_rss= 13676 KiB wall=209.38ms cpu=209.33ms
+superdocuments_streaming   low_repeat   workers= 4 docs/s=     70799 peak_rss= 14284 KiB wall=225.99ms cpu=864.72ms
+superdocuments_streaming   low_repeat   workers=16 docs/s=     75303 peak_rss= 16748 KiB wall=849.90ms cpu=3.40s
+superdocuments_streaming   low_repeat   workers=64 docs/s=     74293 peak_rss= 30644 KiB wall=3.45s cpu=13.76s
+anydoc                     high_repeat  workers= 1 docs/s=      7766 peak_rss= 16296 KiB wall=515.09ms cpu=514.88ms
+anydoc                     high_repeat  workers= 4 docs/s=     29120 peak_rss= 19144 KiB wall=549.45ms cpu=2.11s
+anydoc                     high_repeat  workers=16 docs/s=     30482 peak_rss= 30420 KiB wall=2.10s cpu=8.27s
+anydoc                     high_repeat  workers=64 docs/s=     29646 peak_rss= 70180 KiB wall=8.64s cpu=34.39s
+anydoc                     low_repeat   workers= 1 docs/s=      7887 peak_rss= 17144 KiB wall=507.16ms cpu=507.01ms
+anydoc                     low_repeat   workers= 4 docs/s=     30644 peak_rss= 19968 KiB wall=522.13ms cpu=2.05s
+anydoc                     low_repeat   workers=16 docs/s=     30374 peak_rss= 30808 KiB wall=2.11s cpu=8.33s
+anydoc                     low_repeat   workers=64 docs/s=     30096 peak_rss= 70588 KiB wall=8.51s cpu=34.49s
+<out>/throughput.json
+[21:40:46] pdf_text
+pdf-text-exit=0
+loaded 8 fixtures from tests/fixtures; warmup 1, samples 5, iterations 2
+  superdocuments_native  borderless-table                   0.1 ms  CER 0.330  output 234 chars, errors 0
+  superdocuments_native  mixed-native-and-scanned           0.2 ms  CER 0.202  output 159 chars, errors 0
+  superdocuments_native  reportlab-ascii85                  0.1 ms  CER 0.282  output 191 chars, errors 0
+  superdocuments_native  reportlab-invoice                  0.0 ms  CER 0.000  output 112 chars, errors 0
+  superdocuments_native  rotated-15deg                      0.0 ms  CER 0.000  output 121 chars, errors 0
+  superdocuments_native  scanned-fuzzy                      0.4 ms  CER 0.581  output 23 chars, errors 0
+  superdocuments_native  scanned-text                       0.2 ms  CER 0.955  output 7 chars, errors 0
+  superdocuments_native  two-column                         0.1 ms  CER 0.141  output 795 chars, errors 0
+  superdocuments         borderless-table                   0.1 ms  CER 0.330  output 234 chars, errors 0
+  superdocuments         mixed-native-and-scanned           235 ms  CER 0.016  output 190 chars, errors 0
+  superdocuments         reportlab-ascii85                  0.1 ms  CER 0.282  output 191 chars, errors 0
+  superdocuments         reportlab-invoice                  0.0 ms  CER 0.000  output 112 chars, errors 0
+  superdocuments         rotated-15deg                      0.0 ms  CER 0.000  output 121 chars, errors 0
+  superdocuments         scanned-fuzzy                      236 ms  CER 0.698  output 43 chars, errors 0
+  superdocuments         scanned-text                       100 ms  CER 0.000  output 22 chars, errors 0
+  superdocuments         two-column                         0.1 ms  CER 0.141  output 795 chars, errors 0
+  pdftotext              borderless-table                   6.7 ms  CER 0.000  output 176 chars, errors 0
+  pdftotext              mixed-native-and-scanned           6.7 ms  CER 0.212  output 152 chars, errors 0
+  pdftotext              reportlab-ascii85                  6.7 ms  CER 0.000  output 149 chars, errors 0
+  pdftotext              reportlab-invoice                  6.4 ms  CER 0.000  output 112 chars, errors 0
+  pdftotext              rotated-15deg                      6.8 ms  CER 0.678  output 75 chars, errors 0
+  pdftotext              scanned-fuzzy                      7.8 ms  CER 0.628  output 16 chars, errors 0
+  pdftotext              scanned-text                       6.8 ms  CER —  output 0 chars, errors 0
+  pdftotext              two-column                         7.0 ms  CER 0.308  output 795 chars, errors 0
+  tesseract_direct       borderless-table                   367 ms  CER 0.000  output 176 chars, errors 0
+  tesseract_direct       mixed-native-and-scanned           674 ms  CER 0.098  output 194 chars, errors 0
+  tesseract_direct       reportlab-ascii85                  369 ms  CER 0.000  output 149 chars, errors 0
+  tesseract_direct       reportlab-invoice                  332 ms  CER 0.000  output 112 chars, errors 0
+  tesseract_direct       rotated-15deg                      286 ms  CER —  output 0 chars, errors 0
+  tesseract_direct       scanned-fuzzy                      337 ms  CER 0.023  output 43 chars, errors 0
+  tesseract_direct       scanned-text                       284 ms  CER 0.000  output 22 chars, errors 0
+  tesseract_direct       two-column                         745 ms  CER 0.141  output 795 chars, errors 0
+| Fixture | superdocuments (shipped route) | native only | pdftotext | tesseract direct |
+|---|---|---|---|---|
+| borderless-table | 0.1 ms, 0.330 | 0.1 ms, 0.330 | 6.7 ms, 0.000 | 367 ms, 0.000 |
+| mixed-native-and-scanned | 235 ms, 0.016 | 0.2 ms, 0.202 | 6.7 ms, 0.212 | 674 ms, 0.098 |
+| reportlab-ascii85 | 0.1 ms, 0.282 | 0.1 ms, 0.282 | 6.7 ms, 0.000 | 369 ms, 0.000 |
+| reportlab-invoice | 0.0 ms, 0.000 | 0.0 ms, 0.000 | 6.4 ms, 0.000 | 332 ms, 0.000 |
+| rotated-15deg | 0.0 ms, 0.000 | 0.0 ms, 0.000 | 6.8 ms, 0.678 | empty |
+| scanned-fuzzy | 236 ms, 0.698 | 0.4 ms, 0.581 | 7.8 ms, 0.628 | 337 ms, 0.023 |
+| scanned-text | 100 ms, 0.000 | 0.2 ms, 0.955 | empty | 284 ms, 0.000 |
+| two-column | 0.1 ms, 0.141 | 0.1 ms, 0.141 | 7.0 ms, 0.308 | 745 ms, 0.141 |
+superdocuments_native: recovered 8/8 fixtures; median 0.1 ms; CER 0.000 to 0.955 over 8 scored fixtures
+superdocuments: recovered 8/8 fixtures; median 0.1 ms; CER 0.000 to 0.698 over 8 scored fixtures
+pdftotext: recovered 7/8 fixtures; median 6.8 ms; CER 0.000 to 0.678 over 7 scored fixtures
+tesseract_direct: recovered 7/8 fixtures; median 367 ms; CER 0.000 to 0.141 over 7 scored fixtures
+<out>/pdf-text.json
+[21:41:31] charts from the fresh receipts
+charts-exit=0
+   Compiling csscolorparser v0.8.4
+   Compiling itoa v1.0.19
+   Compiling memchr v2.8.4
+   Compiling charton v0.9.0
+   Compiling readme-charts v0.1.0 (<repo>/benches/readme-charts)
+    Finished `dev` profile [unoptimized] target(s) in 8.92s
+     Running `target/debug/readme-charts`
+wrote bench-pdf-cer.png, bench-pdf-latency.png, bench-hot-latency.png, bench-throughput.png into docs/img/ from ../../benches/rerun/2026-12-14
+total 120
+drwxr-xr-x 2 root root  4096 Dec 14 21:41 .
+drwxr-xr-x 3 root root  4096 Dec 14 21:41 ..
+-rw-r--r-- 1 root root 19388 Dec 14 21:41 bench-hot-latency.png
+-rw-r--r-- 1 root root 32234 Dec 14 21:41 bench-pdf-cer.png
+-rw-r--r-- 1 root root 34583 Dec 14 21:41 bench-pdf-latency.png
+-rw-r--r-- 1 root root 20811 Dec 14 21:41 bench-throughput.png
+[21:41:40] machine line
+date_utc=2026-12-14T21:34:36Z
+os=Debian GNU/Linux 13 (trixie)
+kernel=7.0.14-33-pve arch=x86_64
+vcpus=4
+cpu_model=12th Gen Intel(R) Core(TM) i7-12700KF
+mem_total_mb=6144 swap_total_mb=2048
+container=ephemeral unprivileged LXC (Debian 13 template), 4 cores (cpulimit 4, cpuunits 20), 6144 MB memory, 2048 MB swap
+rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+cargo=cargo 1.97.0 (c980f4866 2026-06-30)
+superdocuments_head=dc5779362199a138f1396db4afac2d51411c0c30
+anydoc_head=6feb6c2aedd69b97fa8af112ffeb187dcf79986e anydoc_version=0.2.5
+pdftotext=pdftotext version 25.03.0
+tesseract=tesseract 5.5.0
+poppler_utils_deb=25.03.0-5+deb13u4 tesseract_ocr_deb=5.5.0-1+b1 tesseract_ocr_eng_deb=1:4.1.0-2
+harness_sha256:
+a02bd3b4d9b8b71843e2a6a0f4abb61c442aa7c68e46e3305f0f576f6488f60f  <repo>/benches/conversion/target/release/documents
+a0795293a4a462827a66a7c6de7e8a351bf72191a2d1421e4ed00fa90f62fbc0  <repo>/benches/conversion/target/release/throughput
+36d213764367f6e8abe5cea18e47f8315a49dc2d41c2f6cad080e2e968914d6c  <repo>/benches/conversion/target/release/pdf_text
+[21:41:40] end

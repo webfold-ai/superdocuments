@@ -31,3 +31,7 @@ fixtures/fetched/
 _stale/
 _docs.stale.dead/
 _fetched.stale.dead/
+
+# Committed rerun receipts (the numbers docs/BENCHMARKS.md quotes) are tracked despite
+# the local-run rules above: benches/rerun/<date>/.
+!rerun/**

@@ -1,0 +1,29 @@
+[package]
+name = "superdocuments-conversion-bench"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "Apache-2.0"
+description = "Conversion benchmarks for superdocuments against anydoc and poppler's pdftotext: per-fixture latency, throughput under concurrency, and PDF-to-text character error rate."
+publish = false
+
+[dependencies]
+# The crate under test, by path: the receipts name the commit this directory was built from.
+superdocuments = { path = "../.." }
+# The incumbent for the document tracks, pinned so a receipt can be re-run against the same code
+# (firecrawl/anydoc main, v0.2.5, 2026-11-18).
+anydoc = { git = "https://github.com/firecrawl/anydoc", rev = "6feb6c2aedd69b97fa8af112ffeb187dcf79986e" }
+# BLAKE3 for the caller-pre-hashed cache configuration. The crate's own dependency at its own
+# revision, so one copy of apeiron is built.
+apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "1c3d4a1da565cde409f6f3cb343086aa6853eb9c" }
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+# Standalone workspace: this crate depends on superdocuments by path and keeps its own lockfile.
+# The root Cargo.toml excludes it, so `cargo` run here resolves against this manifest only.
+[workspace]

@@ -48,4 +48,4 @@ The bench also has targets for `llama-cpp-server`, `peregrine-ng`,
 and `modelfold-serve`. Those are upstream services we shell out to, not
 custom binaries — `cargo install lit` (LiteParse), the official llama.cpp
 release, the `peregrine-serve` binary, and `modelfold-serve` respectively.
-This directory is reserved for services Ptyktos owns.
+This directory is reserved for the services the benchmark targets need.

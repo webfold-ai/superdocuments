@@ -1,6 +1,6 @@
 # MarathonDocBench
 
-[MarathonDocBench](https://huggingface.co/datasets/baidu/MarathonDocBench) (Baidu ERNIE team, Apache-2.0 annotations) is a benchmark for **hundred-page document parsing**: 100 documents
+**MarathonDocBench** (Baidu ERNIE team; the dataset `baidu/MarathonDocBench` on Hugging Face, whose page answers 401 to an anonymous reader, so it is named here rather than linked; Apache-2.0 annotations) is a benchmark for **hundred-page document parsing**: 100 documents
 of 100 to 300 pages (about 18,000 page images, mixed Chinese and English) with layout annotations for text, titles, tables, formulas and figures, reading order, and cross-page
 continuations. It is scored with the MPDocBench-Parse toolkit on eight metrics (TextEdit, T-TextEdit, TableTEDS, T-TableTEDS, FormulaCDM, ReadOrderEdit, FigureF1, HeadingTEDS).
 The published leaderboard has end-to-end vision-language models at 5 to 77 on the mean of the eight metrics.
@@ -68,4 +68,3 @@ book, not tested: its pages are 1812 px tall and webfold rendered them at a long
   `score_official.md` has the exact steps. Until then there is no comparable number.
 * Two of 100 documents. The full set is about 18,000 pages; at the measured 1.1 to 3.5 s per page that is 5 to 17 hours per system on one core.
 * No vision-language model baseline, and no layout-aware path (the superdocuments `DocumentGraph` is the place to start).
-* Registering the lane in `ptyktos-evals` (`registry.toml`) and an spbench entry point: neither repository was available in this session.

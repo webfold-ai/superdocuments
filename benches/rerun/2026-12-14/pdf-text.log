@@ -1,0 +1,48 @@
+loaded 8 fixtures from tests/fixtures; warmup 1, samples 5, iterations 2
+  superdocuments_native  borderless-table                   0.1 ms  CER 0.330  output 234 chars, errors 0
+  superdocuments_native  mixed-native-and-scanned           0.2 ms  CER 0.202  output 159 chars, errors 0
+  superdocuments_native  reportlab-ascii85                  0.1 ms  CER 0.282  output 191 chars, errors 0
+  superdocuments_native  reportlab-invoice                  0.0 ms  CER 0.000  output 112 chars, errors 0
+  superdocuments_native  rotated-15deg                      0.0 ms  CER 0.000  output 121 chars, errors 0
+  superdocuments_native  scanned-fuzzy                      0.4 ms  CER 0.581  output 23 chars, errors 0
+  superdocuments_native  scanned-text                       0.2 ms  CER 0.955  output 7 chars, errors 0
+  superdocuments_native  two-column                         0.1 ms  CER 0.141  output 795 chars, errors 0
+  superdocuments         borderless-table                   0.1 ms  CER 0.330  output 234 chars, errors 0
+  superdocuments         mixed-native-and-scanned           235 ms  CER 0.016  output 190 chars, errors 0
+  superdocuments         reportlab-ascii85                  0.1 ms  CER 0.282  output 191 chars, errors 0
+  superdocuments         reportlab-invoice                  0.0 ms  CER 0.000  output 112 chars, errors 0
+  superdocuments         rotated-15deg                      0.0 ms  CER 0.000  output 121 chars, errors 0
+  superdocuments         scanned-fuzzy                      236 ms  CER 0.698  output 43 chars, errors 0
+  superdocuments         scanned-text                       100 ms  CER 0.000  output 22 chars, errors 0
+  superdocuments         two-column                         0.1 ms  CER 0.141  output 795 chars, errors 0
+  pdftotext              borderless-table                   6.7 ms  CER 0.000  output 176 chars, errors 0
+  pdftotext              mixed-native-and-scanned           6.7 ms  CER 0.212  output 152 chars, errors 0
+  pdftotext              reportlab-ascii85                  6.7 ms  CER 0.000  output 149 chars, errors 0
+  pdftotext              reportlab-invoice                  6.4 ms  CER 0.000  output 112 chars, errors 0
+  pdftotext              rotated-15deg                      6.8 ms  CER 0.678  output 75 chars, errors 0
+  pdftotext              scanned-fuzzy                      7.8 ms  CER 0.628  output 16 chars, errors 0
+  pdftotext              scanned-text                       6.8 ms  CER —  output 0 chars, errors 0
+  pdftotext              two-column                         7.0 ms  CER 0.308  output 795 chars, errors 0
+  tesseract_direct       borderless-table                   367 ms  CER 0.000  output 176 chars, errors 0
+  tesseract_direct       mixed-native-and-scanned           674 ms  CER 0.098  output 194 chars, errors 0
+  tesseract_direct       reportlab-ascii85                  369 ms  CER 0.000  output 149 chars, errors 0
+  tesseract_direct       reportlab-invoice                  332 ms  CER 0.000  output 112 chars, errors 0
+  tesseract_direct       rotated-15deg                      286 ms  CER —  output 0 chars, errors 0
+  tesseract_direct       scanned-fuzzy                      337 ms  CER 0.023  output 43 chars, errors 0
+  tesseract_direct       scanned-text                       284 ms  CER 0.000  output 22 chars, errors 0
+  tesseract_direct       two-column                         745 ms  CER 0.141  output 795 chars, errors 0
+| Fixture | superdocuments (shipped route) | native only | pdftotext | tesseract direct |
+|---|---|---|---|---|
+| borderless-table | 0.1 ms, 0.330 | 0.1 ms, 0.330 | 6.7 ms, 0.000 | 367 ms, 0.000 |
+| mixed-native-and-scanned | 235 ms, 0.016 | 0.2 ms, 0.202 | 6.7 ms, 0.212 | 674 ms, 0.098 |
+| reportlab-ascii85 | 0.1 ms, 0.282 | 0.1 ms, 0.282 | 6.7 ms, 0.000 | 369 ms, 0.000 |
+| reportlab-invoice | 0.0 ms, 0.000 | 0.0 ms, 0.000 | 6.4 ms, 0.000 | 332 ms, 0.000 |
+| rotated-15deg | 0.0 ms, 0.000 | 0.0 ms, 0.000 | 6.8 ms, 0.678 | empty |
+| scanned-fuzzy | 236 ms, 0.698 | 0.4 ms, 0.581 | 7.8 ms, 0.628 | 337 ms, 0.023 |
+| scanned-text | 100 ms, 0.000 | 0.2 ms, 0.955 | empty | 284 ms, 0.000 |
+| two-column | 0.1 ms, 0.141 | 0.1 ms, 0.141 | 7.0 ms, 0.308 | 745 ms, 0.141 |
+superdocuments_native: recovered 8/8 fixtures; median 0.1 ms; CER 0.000 to 0.955 over 8 scored fixtures
+superdocuments: recovered 8/8 fixtures; median 0.1 ms; CER 0.000 to 0.698 over 8 scored fixtures
+pdftotext: recovered 7/8 fixtures; median 6.8 ms; CER 0.000 to 0.678 over 7 scored fixtures
+tesseract_direct: recovered 7/8 fixtures; median 367 ms; CER 0.000 to 0.141 over 7 scored fixtures
+<out>/pdf-text.json

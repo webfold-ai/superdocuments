@@ -7,7 +7,7 @@
 //! catalog walker to fill those types with real values.
 //!
 //! Everything here was lifted from `run-llama/liteparse` shapes, but the
-//! underlying signal comes from our own `transcode` crate (Ptyktos sovereign
+//! underlying signal comes from our own `transcode` crate (the in-house
 //! PDF parser) — no PDFium, no `image` crate, no third-party geometry library.
 //! See `transcode/src/doc/pdf/parse.rs` for the upstream walker.
 

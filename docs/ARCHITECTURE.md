@@ -1,6 +1,6 @@
 # Architecture
 
-This page describes `superdocuments` 0.9.0 as it is in the source. Every statement refers to code under `src/`, `Cargo.toml` or `.github/`. It was written by reading the code; the test suite was not run when it was prepared. Where the code does not settle a point, the page says "not verified".
+This page describes `superdocuments` as it is in the source (version 0.9.1, the tree of commit `cf745fd` and later). Every statement refers to code under `src/`, `Cargo.toml` or `.github/`, and was written by reading that code; where the code leaves a point open, the page says so.
 
 ## Inputs and outputs
 
@@ -83,7 +83,7 @@ Despite their names, `pdf::transcode_populator` and `geometry_from_transcode` us
 
 `.github/workflows/ci.yml` builds and tests with default features only.
 
-## Experimental, shape-only and excluded code
+## Shape-only and excluded code
 
 - `sheetfold/`: a workspace member (`[workspace] members = ["sheetfold"]`) and a path dependency of the root crate, used only for the legacy `.xls` reader (`document::xls`). It is a fork of sheetfold 0.36.1 with `apeiron` maps (`sheetfold/APEIRON-FORK.md`). Its `rust-version` is 1.88. The root crate also depends on `zip` 9, whose `rust-version` is 1.88, so the root crate's old declared 1.85 was not what a build needed; the declared version is now 1.89, which the git dependencies `apeiron` and `wirefold` require. `sheetfold/fuzz` is excluded from the workspace. The fork's CFB and BIFF readers were hardened against damaged files (see the CHANGELOG). The `xls` entry point still runs behind `catch_unwind`, because the BIFF record parser can still panic on some damaged input.
 - `pdf::extract_with_format`, `pdf::document_metadata`: the source comments call this surface shape-only. In `extract_with_format` the `pages` entries have empty text and zero size, and `document_metadata` fills in only the file size.

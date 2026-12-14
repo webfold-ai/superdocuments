@@ -4,21 +4,33 @@
 
 ![superdocuments](assets/social-card.png)
 
-**A Rust library that converts DOCX, PPTX, XLSX, EPUB, RTF, HTML, PDF text and other documents to Markdown or typed Rust data.**
+**A Rust library and command-line tool that converts DOCX, PPTX, XLSX, EPUB, RTF, HTML, PDF text and other documents to Markdown or typed Rust data.**
 
 [![CI](https://github.com/webfold-ai/superdocuments/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/superdocuments/actions/workflows/ci.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![MSRV 1.89](https://img.shields.io/badge/Rust-1.89+-dea584.svg)](Cargo.toml)
 
-[Formats](docs/FORMATS.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmarks](#benchmarks) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Formats](docs/FORMATS.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmarks](docs/BENCHMARKS.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
-`superdocuments` reads DOCX, DOCM, PPTX, XLSX, XLSM, XLS, XLSB, ODT, ODP, ODS, EPUB, RTF, CSV, HTML, LaTeX, BibTeX, arXiv e-prints, WebVTT, iCalendar and MIME email, and turns them into Markdown or structured Rust types — in process, with no GPU, no model downloads and no Python. PDF text extraction is native (with an optional OCR fallback that hands a scanned page's own embedded image to `tesseract`); legacy binary `.xls` is read through the in-repo `sheetfold/` fork. It is the conversion engine behind [`webfold`](https://github.com/webfold-ai/webfold), which re-exports it.
-
-> **Status: research build (0.9.1).** Not production-ready. Interfaces, formats and results may change without notice while the crate is hardened toward a production release. Known gaps are listed [below](#known-gaps).
+`superdocuments` reads DOCX, DOCM, PPTX, XLSX, XLSM, XLS, XLSB, ODT, ODP, ODS, EPUB, RTF, CSV, HTML, LaTeX, BibTeX, arXiv e-prints, WebVTT, iCalendar and MIME email, and turns them into Markdown or structured Rust types — in process, with no GPU, no model downloads and no Python. PDF text extraction is native, with an optional OCR fallback that hands a scanned page's own embedded image to `tesseract`. Legacy binary `.xls` is read through the in-repo `sheetfold/` fork. It is the conversion engine behind [`webfold`](https://github.com/webfold-ai/webfold), which re-exports it.
 
 ## Quick start
+
+```sh
+git clone https://github.com/webfold-ai/superdocuments && cd superdocuments
+cargo run --bin superdocuments -- convert tests/fixtures/office/basic.docx
+cargo run --bin superdocuments -- options
+```
+
+The second command converts a file and prints Markdown. The third lists every typed option with its default: `--output <markdown|docling-json|doctags>`, `--pretty`, `--ocr`, `--ocr-languages`, `--ocr-max-pages`, `--ocr-timeout-secs`, `--ocr-workers` and `--extension`. A scanned PDF is one flag away (with `tesseract` on `PATH`):
+
+```sh
+cargo run --bin superdocuments -- convert --ocr --ocr-languages eng tests/fixtures/scanned-text.pdf
+```
+
+The same options are the `ConvertOptions` struct of the library, so a command line and a Rust call configure the same conversion. In a project:
 
 ```toml
 [dependencies]
@@ -26,22 +38,23 @@ superdocuments = { git = "https://github.com/webfold-ai/superdocuments", tag = "
 ```
 
 ```rust
+use superdocuments::convert_options::{convert_path_with, ConvertOptions, Output};
+
 // Any supported format, routed by extension:
 let markdown = superdocuments::document::convert_bytes("docx", bytes)?;
 // Or from a path:
 let markdown = superdocuments::document::convert_path(std::path::Path::new("slides.pptx"))?;
+// With the typed options - the CLI's flags as fields:
+let mut options = ConvertOptions::default();
+options.ocr = true;                      // Tesseract for PDF pages with no text layer
+options.output = Output::DoclingJson;    // or Output::Doctags, or Markdown (the default)
+let json = convert_path_with(&options, std::path::Path::new("report.pdf"))?;
 // Structured access instead of Markdown:
 let sheets = superdocuments::xlsx::read_workbook(bytes)?; // Vec<Worksheet { index, name, rows }>
 let book = superdocuments::epub::read(bytes)?;            // Book { manifest, spine, title }
 ```
 
-Run the converter locally without writing code:
-
-```sh
-git clone https://github.com/webfold-ai/superdocuments
-cd superdocuments
-cargo run --example sd_convert -- tests/fixtures/office/basic.docx
-```
+The browser-only [config builder](docs/builder/index.html) (open it from the repository) writes the command and the Rust snippet for any combination of the options.
 
 ## DoclingDocument export
 
@@ -65,22 +78,30 @@ Document conversion in an agent or RAG pipeline usually means one of three shape
 
 **Web and markup** — HTML to Markdown in one pass over the bytes with no DOM tree (`html::to_blocks`, `html::to_markdown`); EPUB via manifest and spine; CSV with delimiter guessing and BOM handling; RTF read/write with code-page handling (Mac Roman, Shift_JIS, GBK, Big5, EUC-KR and more); reStructuredText to Pandoc-flavoured Markdown (`rst`, with sections, list types, grid and simple tables, directives and roles).
 
-**Research formats** — a bounded LaTeX reader (`latex::parse` → sections, lists, tables, math kept as TeX, figures with captions and labels), BibTeX/BibLaTeX (`bibtex::parse` → `Bibliography`, round-trip writer, CSL-JSON export), arXiv e-print tarballs (`arxiv_source::read_eprint` → document, bibliography, figure image bytes; no network), and MathML to TeX.
+**Research formats** — a bounded LaTeX reader (`latex::parse` → sections, lists, tables, math kept as TeX, figures with captions and labels), BibTeX/BibLaTeX (`bibtex::parse` → a `Bibliography`, round-trip writer, CSL-JSON export), arXiv e-print tarballs (`arxiv_source::read_eprint` → document, bibliography, figure image bytes; no network), and MathML to TeX.
 
 **Structured APIs, not just Markdown** — parsers return typed data first: `Worksheet`, `RtfDocument`, `latex::Document`, `Bibliography`, `Book`, `HtmlDocument`, and `graph::DocumentGraph` (a document-level graph with reading order) for the PDF path.
 
-**Repeat-read caching and streaming** — `DocumentCache::convert` keys a lifted document by a caller-supplied identity and renders Markdown straight to a `Write` sink on cache hits; `convert_streaming` is the one-shot write-through path. See the [cache benchmark](#benchmarks).
+**Repeat-read caching and streaming** — `DocumentCache::convert` keys a lifted document by a caller-supplied identity and renders Markdown straight to a `Write` sink on cache hits; `convert_streaming` is the one-shot write-through path. See the [benchmarks](docs/BENCHMARKS.md).
 
 ## Benchmarks
 
-The performance numbers that used to be on this page are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Their receipts (the harness and result files) are in a separate repository that is not public, so they cannot be checked from this repository. Do not quote them as verified. To measure on your own files, run the `sd_convert` example (see Quick start) under your own timer.
+Measured 2026-12-14 in one container, at commit `dc577936` (main plus the harness), against anydoc 0.2.5, poppler's `pdftotext` 25.03.0 and Tesseract 5.5.0. Every number carries its command, fixtures, machine and raw report on the [benchmarks page](docs/BENCHMARKS.md), under [`benches/rerun/2026-12-14/`](benches/rerun/2026-12-14/README.md).
+
+| | superdocuments | Incumbent, same harness |
+|---|---:|---:|
+| Document conversion, hot median per fixture (45 public documents) | **18.8 µs** | anydoc 38.4 µs (2.0×) |
+| Throughput, no cache, 64 workers on 4 vCPUs | **85,036 docs/s** | anydoc 29,646 docs/s (2.9×) |
+| PDF to text, character error rate over 8 fixtures with ground truth | **0.000 to 0.698** | pdftotext 0.000 to 0.678 |
+
+`cargo test --locked` at that commit: 647 passed, 0 failed, 0 ignored. The harness is [`benches/conversion/`](benches/conversion/README.md); the rerun is three commands.
 
 ## Format matrix
 
-Full detail — what each path reads, what comes out, the evidence behind each claim and the limits — is in [docs/FORMATS.md](docs/FORMATS.md). The matrix as of 0.9.0:
+Full detail — what each path reads, what comes out, the evidence behind each claim and the limits — is in [docs/FORMATS.md](docs/FORMATS.md). The matrix as of 0.9.1:
 
 <details>
-<summary><strong>Formats, outputs and known limitations (from reading the source; the test suite was not run when this table was first prepared)</strong></summary>
+<summary><strong>Formats, outputs and known limitations</strong></summary>
 
 | Format | Markdown | Structured output | Images | OCR | Known limitations |
 |---|---|---|---|---|---|
@@ -131,17 +152,8 @@ At run time, OCR needs the external `tesseract` program. It also used to need `p
 
 All are off by default.
 
+- `docling`: the DoclingDocument export (on by default in `default`).
 - `images`: embedded-image extraction in the PDF parser.
-
-## Scope and non-goals
-
-- It is a library. It has no server, no GPU model and no network access. OCR for scanned pages calls an external `tesseract` program if you enable it.
-- Each format is weaker than the best specialist tool in some respect. See [docs/FORMATS.md](docs/FORMATS.md) for the limits of each reader.
-- Known gaps:
-  - PDF coverage is limited. Mixed born-digital and scanned pages, unusual PDF filters, and encrypted or object-stream variants need more fixtures and tests.
-  - HTML parity fixtures and the public API are still being settled.
-  - The test suite was not run in the environment that prepared the public-release changes, because the git dependencies are not reachable from there.
-  - CI (`.github/workflows/ci.yml`) builds and tests default features only, so the feature-gated code is not exercised there.
 
 ## Build and test
 
@@ -151,20 +163,23 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-The minimum supported Rust version is 1.89 (`rust-version` in `Cargo.toml`). At the repository root these commands cover the `superdocuments` package; the `sheetfold/` workspace member is built only with `-p sheetfold` or `--workspace`.
+The minimum supported Rust version is 1.89 (`rust-version` in `Cargo.toml`). At the repository root these commands cover the `superdocuments` package; the `sheetfold/` workspace member is built only with `-p sheetfold` or `--workspace`. CI builds and tests the default features on every pull request (`--features images` is not exercised there), together with the copy-voice gate on this README and the docs (`work/bin/copy_voice_gate.py`).
 
-The README benchmark charts are regenerated from the published result tables with:
+The benchmark charts on the benchmarks page are redrawn from the committed rerun receipts with:
 
 ```sh
-cd benches/readme-charts && cargo run   # writes docs/img/*.svg (charton)
+cd benches/readme-charts && cargo run   # writes docs/img/*.png from benches/rerun/<date>/
 ```
 
 ## Documentation
 
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md): every benchmark number with its command, fixtures, machine, date and committed raw output.
+- [docs/FORMATS.md](docs/FORMATS.md): one section per format with what it reads, what comes out, the evidence behind each claim and the limits.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): inputs and outputs, main path, modules, caching, limits, optional features.
 - [docs/EPUB.md](docs/EPUB.md): the EPUB reader.
-- [docs/FORMATS.md](docs/FORMATS.md): one section per format with what it reads, what comes out, the evidence behind each claim and the limits.
-- `docs/SETUP.md`, `RUN.md`, `EVAL.md` and `REPORT.md` describe a separate benchmark suite, not this crate's API.
+- [docs/CITEPROC.md](docs/CITEPROC.md): the citation style engine.
+- [docs/builder/README.md](docs/builder/README.md): the browser config builder for the typed options.
+- [docs/RELEASING.md](docs/RELEASING.md), [docs/SUPPLY-CHAIN.md](docs/SUPPLY-CHAIN.md), [docs/OPENSSF.md](docs/OPENSSF.md): the release process, the dependency policy and the OpenSSF checks.
 
 ## Licence
 
@@ -172,7 +187,7 @@ The crate is licensed under the Apache License, Version 2.0 (`LICENSE`). The `sh
 
 ## Attribution
 
-The `sheetfold/` sub-crate is a modified copy of [calamine](https://github.com/tafia/calamine) by Johann Tuffe (MIT). Its licence and authorship are in `sheetfold/LICENSE-MIT.md`, and `sheetfold/APEIRON-FORK.md` records what changed. The benchmark section compares against pandoc, MarkItDown, Firecrawl's html-extractor and anydoc, each under its own licence. No code from them is included. Contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md). See also [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+The `sheetfold/` sub-crate is a modified copy of [calamine](https://github.com/tafia/calamine) by Johann Tuffe (MIT). Its licence and authorship are in `sheetfold/LICENSE-MIT.md`, and `sheetfold/APEIRON-FORK.md` records what changed. The benchmarks compare against anydoc and poppler's `pdftotext`, each under its own licence. No code from them is included. Contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md). See also [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Security contact
 
