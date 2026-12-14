@@ -1,0 +1,105 @@
+:root {
+  color-scheme: light dark;
+  --fg: #1b1b1f;
+  --muted: #5b5b66;
+  --bg: #fbfbfd;
+  --panel: #f1f1f6;
+  --line: #d8d8e2;
+  --accent: #3d5afe;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e8e8ee;
+    --muted: #a4a4b4;
+    --bg: #131318;
+    --panel: #1d1d25;
+    --line: #33333f;
+    --accent: #8c9eff;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 2rem 1.25rem 4rem;
+  color: var(--fg);
+  background: var(--bg);
+  font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1 { font-size: 1.6rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 .6rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+h3 { font-size: .95rem; margin: 0; }
+header p, .hint, footer { color: var(--muted); }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+.starting-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  gap: .6rem;
+}
+
+.starting-point {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  text-align: left;
+  padding: .7rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--panel);
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+}
+.starting-point:hover, .starting-point:focus-visible { border-color: var(--accent); }
+.starting-point span { color: var(--muted); font-size: .88rem; }
+.starting-point code { font-size: .78rem; color: var(--muted); }
+.starting-point em { font-size: .78rem; color: var(--accent); font-style: normal; }
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) minmax(8rem, 1fr);
+  gap: .25rem .8rem;
+  align-items: center;
+  padding: .45rem 0;
+  border-bottom: 1px dashed var(--line);
+}
+.field-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88rem; }
+.field-doc { grid-column: 2; color: var(--muted); font-size: .82rem; }
+.field input[type="text"], .field input[type="number"], .field select, #input-path {
+  padding: .35rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.output-block { margin: .8rem 0; }
+.output-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .3rem; }
+.output-head button {
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  background: var(--panel);
+  color: var(--fg);
+  padding: .2rem .6rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: .8rem;
+}
+pre {
+  margin: 0;
+  padding: .8rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--panel);
+  font-size: .86rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+footer { margin-top: 2.5rem; font-size: .85rem; }

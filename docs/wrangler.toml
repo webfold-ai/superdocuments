@@ -1,0 +1,11 @@
+# Cloudflare Pages settings for the Superdocuments docs site.
+#
+# Root directory: docs
+# Build command:  sh build.sh
+# Output directory: dist
+#
+# The config builder is a static page: no server, no API, no backend. The
+# Pages project only needs to serve the files docs/build.sh writes.
+name = "superdocuments-docs"
+compatibility_date = "2026-12-12"
+pages_build_output_dir = "./dist"
