@@ -190,7 +190,7 @@ fn worker(
     fixtures: &[Fixture],
     barrier: Arc<Barrier>,
     n_workers: usize,
-    docs: usize,
+    docs_to_convert: usize,
 ) -> Result<(u64, u64, Duration), String> {
     let pool_size = fixtures.len();
     if pool_size == 0 {
@@ -219,7 +219,7 @@ fn worker(
     let start = Instant::now();
     let mut total_bytes: u64 = 0;
     let mut docs: u64 = 0;
-    for i in 0..docs {
+    for i in 0..docs_to_convert {
         let pick = match workload {
             Workload::HighRepeat => i % pool_size,
             Workload::LowRepeat => pseudo_rand(i, n_workers) % pool_size,
@@ -351,7 +351,7 @@ fn run() -> Result<(), String> {
                 let n_workers = *n_workers;
                 // The cache configurations finish 4,000 documents in a few milliseconds; give them
                 // `cache_multiplier` times the documents so the cell lasts long enough to time.
-                let docs = if matches!(cfg, Config::FoldByHash | Config::FoldIdentity) {
+                let docs_to_convert = if matches!(cfg, Config::FoldByHash | Config::FoldIdentity) {
                     docs_per_worker.saturating_mul(cache_multiplier)
                 } else {
                     docs_per_worker
@@ -380,7 +380,7 @@ fn run() -> Result<(), String> {
                         let b = barrier.clone();
                         handles.push(thread::spawn(move || {
                             let cpu_start = cpu_time();
-                            let r = worker(cfg, workload, &f, b, n_workers, docs);
+                            let r = worker(cfg, workload, &f, b, n_workers, docs_to_convert);
                             (r, cpu_time().saturating_sub(cpu_start))
                         }));
                     }
@@ -425,7 +425,7 @@ fn run() -> Result<(), String> {
                     "config": cfg.name(),
                     "workload": workload.name(),
                     "n_workers": n_workers,
-                    "docs_per_worker": docs,
+                    "docs_per_worker": docs_to_convert,
                     "total_docs": total_docs,
                     "total_input_bytes": total_bytes,
                     "wall_secs": wall_secs,
