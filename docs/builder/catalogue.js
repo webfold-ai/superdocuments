@@ -1,259 +1,260 @@
 window.SUPERDOCUMENTS_CATALOGUE = {
   "crate": "superdocuments",
-  "version": "0.9.1",
-  "serve_api": false,
   "options": [
     {
-      "name": "output",
-      "flag": "output",
-      "kind": "choice",
-      "default": "markdown",
-      "rust_default": "Output::Markdown",
-      "rust_template": "Output::{}",
-      "doc": "Output form: Markdown, the DoclingDocument JSON, or Doctags.",
       "choices": [
         {
-          "value": "markdown",
-          "rust": "Output::Markdown"
+          "rust": "Output::Markdown",
+          "value": "markdown"
         },
         {
-          "value": "docling-json",
-          "rust": "Output::DoclingJson"
+          "rust": "Output::DoclingJson",
+          "value": "docling-json"
         },
         {
-          "value": "doctags",
-          "rust": "Output::Doctags"
+          "rust": "Output::Doctags",
+          "value": "doctags"
         }
-      ]
+      ],
+      "default": "markdown",
+      "doc": "Output form: Markdown, the DoclingDocument JSON, or Doctags.",
+      "flag": "output",
+      "kind": "choice",
+      "name": "output",
+      "rust_default": "Output::Markdown",
+      "rust_template": "Output::{}"
     },
     {
-      "name": "pretty",
+      "choices": [],
+      "default": "false",
+      "doc": "Pretty-print the DoclingDocument JSON (ignored for Markdown and Doctags).",
       "flag": "pretty",
       "kind": "bool",
-      "default": "false",
+      "name": "pretty",
       "rust_default": "false",
-      "rust_template": "{}",
-      "doc": "Pretty-print the DoclingDocument JSON (ignored for Markdown and Doctags).",
-      "choices": []
+      "rust_template": "{}"
     },
     {
-      "name": "ocr",
+      "choices": [],
+      "default": "false",
+      "doc": "For PDFs, fall back to Tesseract OCR on pages with no text layer.",
       "flag": "ocr",
       "kind": "bool",
-      "default": "false",
+      "name": "ocr",
       "rust_default": "false",
-      "rust_template": "{}",
-      "doc": "For PDFs, fall back to Tesseract OCR on pages with no text layer.",
-      "choices": []
+      "rust_template": "{}"
     },
     {
-      "name": "ocr_languages",
+      "choices": [],
+      "default": "eng",
+      "doc": "Tesseract language codes, e.g. eng or eng+deu.",
       "flag": "ocr-languages",
       "kind": "text",
-      "default": "eng",
+      "name": "ocr_languages",
       "rust_default": "\"eng\".to_string()",
-      "rust_template": "{}",
-      "doc": "Tesseract language codes, e.g. eng or eng+deu.",
-      "choices": []
+      "rust_template": "{}"
     },
     {
-      "name": "ocr_max_pages",
+      "choices": [],
+      "default": "20",
+      "doc": "Maximum pages to OCR, 1 to 2000.",
       "flag": "ocr-max-pages",
       "kind": "number",
-      "default": "20",
+      "name": "ocr_max_pages",
       "rust_default": "20",
-      "rust_template": "{}",
-      "doc": "Maximum pages to OCR, 1 to 2000.",
-      "choices": []
+      "rust_template": "{}"
     },
     {
-      "name": "ocr_timeout_secs",
+      "choices": [],
+      "default": "120",
+      "doc": "Shared wall-clock budget for rendering and OCR, in seconds.",
       "flag": "ocr-timeout-secs",
       "kind": "number",
-      "default": "120",
+      "name": "ocr_timeout_secs",
       "rust_default": "120",
-      "rust_template": "{}",
-      "doc": "Shared wall-clock budget for rendering and OCR, in seconds.",
-      "choices": []
+      "rust_template": "{}"
     },
     {
-      "name": "ocr_workers",
+      "choices": [],
+      "default": "1",
+      "doc": "Tesseract processes run at once, 1 to 16.",
       "flag": "ocr-workers",
       "kind": "number",
-      "default": "1",
+      "name": "ocr_workers",
       "rust_default": "1",
-      "rust_template": "{}",
-      "doc": "Tesseract processes run at once, 1 to 16.",
-      "choices": []
+      "rust_template": "{}"
     },
     {
-      "name": "extension",
+      "choices": [],
+      "default": "none",
+      "doc": "Override the input extension when the file name has none or is misleading.",
       "flag": "extension",
       "kind": "text",
-      "default": "none",
+      "name": "extension",
       "rust_default": "None",
-      "rust_template": "Some({}.to_string())",
-      "doc": "Override the input extension when the file name has none or is misleading.",
-      "choices": []
+      "rust_template": "Some({}.to_string())"
     }
   ],
+  "serve_api": false,
   "starting_points": [
     {
       "class": "reports and office documents",
-      "why": "A Word document is read natively; Markdown keeps its headings and tables.",
+      "expect_contains": "Rich",
       "fixture": "tests/fixtures/office/rich.docx",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "false",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "Rich",
-      "requires": []
+      "requires": [],
+      "why": "A Word document is read natively; Markdown keeps its headings and tables."
     },
     {
       "class": "slides",
-      "why": "PPTX slides become one Markdown section per slide.",
+      "expect_contains": "#",
       "fixture": "tests/fixtures/office/basic.pptx",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "false",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "#",
-      "requires": []
+      "requires": [],
+      "why": "PPTX slides become one Markdown section per slide."
     },
     {
       "class": "spreadsheets",
-      "why": "XLSX sheets become Markdown tables.",
+      "expect_contains": "|",
       "fixture": "tests/fixtures/office/basic.xlsx",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "false",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "|",
-      "requires": []
+      "requires": [],
+      "why": "XLSX sheets become Markdown tables."
     },
     {
       "class": "papers and math",
-      "why": "A LaTeX project is read with its \\input files and bibliography.",
+      "expect_contains": "#",
       "fixture": "tests/fixtures/latex/paper-short.tex",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "false",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "#",
-      "requires": []
+      "requires": [],
+      "why": "A LaTeX project is read with its \\input files and bibliography."
     },
     {
       "class": "scanned PDFs",
-      "why": "A PDF with no text layer needs the OCR fallback and its page limit.",
+      "expect_contains": "Scanned fixture: OCR works.",
       "fixture": "tests/fixtures/scanned-text.pdf",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "true",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "Scanned fixture: OCR works.",
       "requires": [
         "tesseract"
-      ]
+      ],
+      "why": "A PDF with no text layer needs the OCR fallback and its page limit."
     },
     {
       "class": "mixed native and scanned PDFs",
-      "why": "Native text is kept and only the scanned pages go through OCR.",
+      "expect_contains": "",
       "fixture": "tests/fixtures/mixed-native-and-scanned.pdf",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "true",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "",
       "requires": [
         "tesseract"
-      ]
+      ],
+      "why": "Native text is kept and only the scanned pages go through OCR."
     },
     {
       "class": "structured export",
-      "why": "The DoclingDocument JSON is what a downstream tool reads; pretty-print it while inspecting.",
+      "expect_contains": "\"schema_name\"",
       "fixture": "tests/fixtures/office/basic.docx",
       "options": {
-        "output": "docling-json",
-        "pretty": "true",
+        "extension": "none",
         "ocr": "false",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "docling-json",
+        "pretty": "true"
       },
-      "expect_contains": "\"schema_name\"",
-      "requires": []
+      "requires": [],
+      "why": "The DoclingDocument JSON is what a downstream tool reads; pretty-print it while inspecting."
     },
     {
       "class": "ebooks",
-      "why": "EPUB is read natively as Markdown.",
+      "expect_contains": "#",
       "fixture": "tests/fixtures/office/epub-percent-href.epub",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "false",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "#",
-      "requires": []
+      "requires": [],
+      "why": "EPUB is read natively as Markdown."
     },
     {
       "class": "rich text",
-      "why": "RTF is read natively; no extra options are needed.",
+      "expect_contains": "#",
       "fixture": "tests/fixtures/office/rich.rtf",
       "options": {
-        "output": "markdown",
-        "pretty": "false",
+        "extension": "none",
         "ocr": "false",
         "ocr_languages": "eng",
         "ocr_max_pages": "20",
         "ocr_timeout_secs": "120",
         "ocr_workers": "1",
-        "extension": "none"
+        "output": "markdown",
+        "pretty": "false"
       },
-      "expect_contains": "#",
-      "requires": []
+      "requires": [],
+      "why": "RTF is read natively; no extra options are needed."
     }
-  ]
-};
+  ],
+  "version": "0.10.0"
+}
+;

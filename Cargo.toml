@@ -9,7 +9,7 @@ exclude = ["sheetfold/fuzz", "benches/ocr", "benches/services/candle-serve", "be
 
 [package]
 name = "superdocuments"
-version = "0.9.1"
+version = "0.10.0"
 edition = "2021"
 rust-version = "1.89"
 license = "Apache-2.0"

@@ -29,6 +29,104 @@
   gone with the render stages it timed.
 
 # Changelog
+## [0.10.0] - 2026-12-14
+
+### Features
+
+- **formats:** read WebVTT, iCalendar and MIME email (#92) (`c8ca11d`)
+- **docling:** export DoclingDocument 1.13.0 JSON and Doctags (`ec062f3`)
+
+### Bug Fixes
+
+- **deps:** bump candle to 0.11 so the bench service resolves zip 9.8.1 (RUSTSEC-2026-0367/0368/0369/0429/0545/0546/0548/0549) (`355b41b`)
+- clippy — move the tesseract-input helpers above the test module, drop a needless borrow (`5ed1ec8`)
+- **security:** patch RUSTSEC-2026-0436 in calamine, drop chrono, candle 0.11 (`f3c8f06`)
+
+### Dependencies
+
+- pin transcode to its first tag v0.2.0 (Orca item 426) (`e581e71`)
+- **deps:** bump the rust-dependencies group across 1 directory with 4 updates (#95) (`6c6598c`)
+- **deps:** bump ossf/scorecard-action from 2.5.0 to 2.6.0 (#90) (`9d999fe`)
+- **deps:** benches/ocr lock regenerated (rustls 0.23.45 -> 0.23.46), reconstructed from #55 and build-gated (`43ac329`)
+- **deps:** sheetfold requirement bump, reconstructed from #58 and build-gated (`7cccf97`)
+- **deps:** rstest 0.26 -> 0.29 in /sheetfold, reconstructed from #80 and build-gated (v3 on current main) (`8649a2c`)
+- **deps:** sheetfold requirement bump, reconstructed from #60 and build-gated (`e70a716`)
+- **deps:** bump github/codeql-action/analyze from 4.39.3 to 4.39.5 (`cc6d1ee`)
+- **deps:** bump sigstore/cosign-installer from 4.1.2 to 4.1.4 (`cee0d31`)
+- **deps:** bump github/codeql-action/upload-sarif (`8e27dc8`)
+- **deps:** bump github/codeql-action/init from 4.39.3 to 4.39.5 (`def9c1c`)
+- **deps:** bump actions/dependency-review-action from 4.9.0 to 5.0.1 (`da3192b`)
+- **deps:** pin wirefold, framefold and the ocr bench to current default-branch revs (`3065b98`)
+- **deps:** bump github/codeql-action/init from 4.38.2 to 4.39.3 (#59) (`b231f8d`)
+- **deps:** bump github/codeql-action/upload-sarif (#61) (`8efb62d`)
+- **deps:** bump github/codeql-action/analyze from 4.38.2 to 4.39.3 (#63) (`08c568a`)
+- **deps:** bump actions/upload-artifact from 7.0.1 to 7.0.2 (#16) (`6016bf9`)
+- **deps:** update sha2 requirement from 0.10 to 0.11 in /sheetfold (`483b9fe`)
+- **deps:** bump rustls (`91b4ac3`)
+- **deps:** converge framefold and transcode pins (`402111c`)
+- **deps:** converge framefold and transcode pins (`35aa3c2`)
+- **deps:** bump wirefold to 98df8bf (`8aeb858`)
+- **deps:** converge wirefold/apeiron pins (`e30122e`)
+
+### Chores
+
+- README truth pass and a reproducible benchmark index (rerun receipts under benches/rerun/2026-12-14/) (#97) (`41d161e`)
+- typed convert options, a superdocuments CLI and the browser config builder (#96) (`cf745fd`)
+- record the WebVTT, iCalendar and email readers (#93) (`6da68e1`)
+- delete the re-export-only features, point transcode at webfold-ai, drop the Ptyktos description (#94) (`f8b9d43`)
+- adopt Developer Certificate of Origin 1.1 for contributions (`0731098`)
+- show the social card (`d0dc154`)
+- redraw social card on the Webfold brand (monochrome, hairline, folded paper) (`054b023`)
+- rewrite README in plain English (`ae3c0f2`)
+- **release:** tag the version main declares, with no private dependency (#70) (`4f27af6`)
+- **release:** release on every push to main, not by hand (add-blaze-to-caretaker-s-GNzrVyKXElJBQ5b9zx5HaS) (`f74b867`)
+- sangdb -> iotadb (files, identifiers, docs, deps) (`42e6188`)
+- sangdb -> iotadb (docs and text only) (`51e3fa9`)
+- correct advisory id in previous commit message (RUSTSEC-2026-0547, not -0549) (`a2c6548`)
+- **ocr:** remove Poppler — hand Tesseract the page's own embedded image (`e678deb`)
+- **ocr:** route a margined scan to OCR, and stop duplicating a stamp OCR already read (`0af9664`)
+- WinAnsi base face, CTM rotation, and the OCR scale trade-off measured (`9745f32`)
+- calamine -> sheetfold (our crate, not a calamine release) (`4fd58a9`)
+- drop the machine-local [[patch.unused]] entries that cargo re-added to Cargo.lock (`0da0e72`)
+- carry upstream's CFB fix verbatim, and stop calling our crate a vendored copy (`d51c6b3`)
+- cargo fmt after the chrono removal (`05f985d`)
+- marathondocbench's example path names the in-tree location (`caa2df1`)
+- port the imported harness to the current superdocuments revision (`68727e8`)
+- import superdocuments-bench into benches/ (history preserved) (`e60b87f`)
+- merge main into the bindings branch (`298d80a`)
+- a percent-encoded OPF href finds its archive entry (`015457e`)
+- borderless Word tables; the 0.16 "before" of #36 had 0.25 word coverage (`5afac0d`)
+- read the tables Word writes without rules as tables (`97fe2a1`)
+- formats fixes found by the fidelity benchmark (ODP, RTF shapes, ODS, ODT, PPTX SmartArt) (`d336ab3`)
+- close the merged office_real tests (`995816b`)
+- the text of SmartArt diagrams is read (one bullet per node from the diagram data part) (`95e02ce`)
+- two clippy lints in code this branch touches; CHANGELOG says what the PDF fix does not reach (`5dd7782`)
+- the Tesseract fallback test runs where the tools are installed (`9352051`)
+- a typed cell shows its display text (currency, percent, fixed decimals); a cell with content and number-columns-repeated fills that many columns (`6b1375b`)
+- cells are shown the way their number format shows them (currency, thousands separators, percent, fixed decimals, date and time codes), with the engine the XLSX reader uses (`a2eb0e3`)
+- text in a drawing shape or text frame is body text (\shpinst was skipped as an unknown destination) (`5dd11e0`)
+- a span's edge whitespace is kept (a span holding one space separates the words around it) (`da6f878`)
+- regressions fixed (`852fa69`)
+- the real stamp-page fixture keeps every character Tesseract reads (`453c9b0`)
+- slides, titles, nested bullets, tables, links and speaker notes instead of flat text (`f6dc80f`)
+- two lines of cells set far apart are two rows, not one wrapped line (`e99c152`)
+- simple tables as Pandoc 3.1.3 reads them (`7b4b99d`)
+- apply number formats like the XLSX reader (`dd89e06`)
+- one number formatter (numfmt), Excel's rounding and signs (`031bfae`)
+- escape `<` and `>` only where Markdown reads them (`340c310`)
+- Python and TypeScript (WebAssembly) bindings (`aaa49ed`)
+- port the lane to Rust (fetch | subset | run | score) (`b4496dc`)
+- the truncation note is there (`5d9c3ca`)
+- hundred-page document parsing lane for the OCR path (`3065da8`)
+- full evidence map (ptyktos-evals index, faultbox, sangdb-bench, spbench, relayfold-bench, memorybench, web-search-bench, agent-evals) (`749ff76`)
+- repo map, correct incumbent-bench path; pin superdocuments by revision (`d79dfd4`)
+- wire real Qwen2.5 inference path (`fb1850a`)
+- 9 shipped + 3 ParseBench downloaded (`4bb79c3`)
+- superdocuments-bench/ocr inference-stack harness (`c6b4ca4`)
+
+**Diff vs 0.9.1:** see the compare view, e.g. `git diff v0.9.1...v0.10.0`.
+
+<!-- generated by caretakers-bump -->
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
