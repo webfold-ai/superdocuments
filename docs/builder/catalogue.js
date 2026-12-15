@@ -255,6 +255,5 @@ window.SUPERDOCUMENTS_CATALOGUE = {
       "why": "RTF is read natively; no extra options are needed."
     }
   ],
-  "version": "0.10.0"
-}
-;
+  "version": "0.10.1"
+};
