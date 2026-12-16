@@ -14,6 +14,9 @@ edition = "2021"
 rust-version = "1.89"
 license = "Apache-2.0"
 description = "Shared document parsing and conversion APIs"
+# Published to the organization's private registry only, never to crates.io: the
+# registry is named `freighter` in a developer/CI Cargo config (see README.md).
+publish = ["freighter"]
 
 [features]
 default = ["docling"]
@@ -38,7 +41,7 @@ apeiron = { version = "0.2.0", git = "https://github.com/webfold-ai/apeiron", ta
 sheetfold = { path = "sheetfold", version = "0.36.1", default-features = false }
 # Embedded-image codecs only, behind `images`. The HTML and PDF document code that used to
 # come from Transcode's `doc` module (not part of the GitHub Transcode) now lives in this crate.
-transcode = { git = "https://github.com/webfold-ai/transcode", tag = "v0.2.0", optional = true }
+transcode = { version = "0.2.0", git = "https://github.com/webfold-ai/transcode", tag = "v0.2.0", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
