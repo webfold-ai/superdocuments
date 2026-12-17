@@ -181,6 +181,14 @@ cd benches/readme-charts && cargo run   # writes docs/img/*.png from benches/rer
 - [docs/builder/README.md](docs/builder/README.md): the browser config builder for the typed options.
 - [docs/RELEASING.md](docs/RELEASING.md), [docs/SUPPLY-CHAIN.md](docs/SUPPLY-CHAIN.md), [docs/OPENSSF.md](docs/OPENSSF.md): the release process, the dependency policy and the OpenSSF checks.
 
+## Publishing
+
+Crates from this repository go to the organization's private registry, never crates.io:
+`superdocuments` and `sheetfold` declare `publish = ["freighter"]`, where `freighter` is the
+registry name a developer or CI Cargo config defines (the registry's address and credential are
+not repository content). The release targets are in `.caretaker/release-targets.toml`; releases
+are planned and applied by caretaker at the release tag, not by a hand `cargo publish`.
+
 ## Licence
 
 The crate is licensed under the Apache License, Version 2.0 (`LICENSE`). The `sheetfold/` sub-crate is MIT (`sheetfold/Cargo.toml`), and its upstream authorship is retained there.

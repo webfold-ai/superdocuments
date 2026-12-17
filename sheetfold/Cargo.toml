@@ -9,6 +9,8 @@ license = "MIT"
 readme = "README.md"
 keywords = ["excel", "ods", "xls", "xlsx", "xlsb"]
 categories = ["encoding", "parsing", "text-processing"]
+# The organization's private registry only, never crates.io (see README.md).
+publish = ["freighter"]
 exclude = ["tests/**/*"]
 edition = "2021"
 rust-version = "1.88" # For zip
