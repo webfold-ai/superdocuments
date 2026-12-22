@@ -18,3 +18,7 @@ benches/readme-charts/target/
 # docs build output and lane scratch
 /docs/dist/
 /.item-*/
+
+# The service image staging dir (release binaries for the Dockerfile).
+/dist/
+/.box/

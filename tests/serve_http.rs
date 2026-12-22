@@ -1,0 +1,637 @@
+//! The serve face's HTTP contract, end to end: the app is spawned on an
+//! ephemeral port and driven with a real client.
+#![cfg(feature = "serve")]
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use axum::Router;
+use serde_json::{json, Value};
+use superdocuments::convert_options::{convert_bytes_with, ConvertOptions, Output};
+use superdocuments::serve::chunk::WordChunker;
+use superdocuments::serve::http::app;
+use superdocuments::serve::settings::Settings;
+use superdocuments::serve::{AppState, Engine};
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target/test-scratch/serve-http")
+        .join(name);
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    dir
+}
+
+fn state_with(settings: Settings, chunker: Arc<dyn superdocuments::serve::chunk::Chunker>) -> Arc<AppState> {
+    let engine = Engine::with_chunker(&settings, chunker).expect("engine");
+    AppState::new(settings, engine)
+}
+
+fn anonymous() -> Settings {
+    Settings {
+        allow_anonymous: true,
+        allowed_file_roots: vec![fixtures()],
+        ..Settings::default()
+    }
+}
+
+async fn spawn(state: Arc<AppState>) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("addr");
+    let router: Router = app(state);
+    let handle = tokio::spawn(async move {
+        axum::serve(listener, router).await.expect("serve");
+    });
+    (format!("http://{address}"), handle)
+}
+
+async fn json_response(response: reqwest::Response) -> (u16, Value) {
+    let status = response.status().as_u16();
+    let text = response.text().await.expect("body");
+    let value = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    (status, value)
+}
+
+#[tokio::test]
+async fn health_ready_version_and_capabilities_answer() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let client = reqwest::Client::new();
+
+    let (status, body) = json_response(client.get(format!("{base}/health")).send().await.unwrap()).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["status"], "ok");
+
+    let (status, body) = json_response(client.get(format!("{base}/ready")).send().await.unwrap()).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["status"], "ready");
+
+    let (status, body) = json_response(client.get(format!("{base}/version")).send().await.unwrap()).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
+    assert!(body["git_sha"].is_string());
+
+    let (status, body) = json_response(client.get(format!("{base}/capabilities")).send().await.unwrap()).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["store"]["kind"], "in-process");
+    assert_eq!(body["chunker"]["wired"], true);
+    let kinds: Vec<&str> = body["source_kinds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|kind| kind["kind"].as_str().unwrap())
+        .collect();
+    assert!(kinds.contains(&"http") && kinds.contains(&"file") && kinds.contains(&"s3"));
+}
+
+#[tokio::test]
+async fn the_served_openapi_is_the_committed_file_byte_for_byte() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let served = reqwest::get(format!("{base}/openapi.json"))
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let committed = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("openapi/superdocuments-serve.openapi.json"),
+    )
+    .expect("committed contract");
+    assert_eq!(
+        served.as_ref(),
+        committed.as_slice(),
+        "the served contract differs from the committed file"
+    );
+    let document: Value = serde_json::from_slice(&committed).expect("valid JSON");
+    assert_eq!(document["openapi"], "3.0.3");
+}
+
+#[tokio::test]
+async fn every_route_in_the_contract_is_implemented_or_named_in_capabilities() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let client = reqwest::Client::new();
+    let document: Value = client
+        .get(format!("{base}/openapi.json"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let capabilities: Value = client
+        .get(format!("{base}/capabilities"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let implemented: Vec<(String, String)> = capabilities["endpoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["method"].as_str().unwrap().to_ascii_lowercase(),
+                entry["path"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    let follow_ups = capabilities["follow_ups"].as_array().unwrap();
+    let follow_up_text = serde_json::to_string(follow_ups).unwrap();
+    for (path, item) in document["paths"].as_object().unwrap() {
+        for method in item.as_object().unwrap().keys() {
+            let found = implemented
+                .iter()
+                .any(|(m, p)| m == method && p == path);
+            assert!(
+                found || follow_up_text.contains(path),
+                "route {method} {path} is neither implemented nor listed in /capabilities"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_missing_or_wrong_key_is_refused_and_a_right_key_is_accepted() {
+    let dir = scratch("auth");
+    let key = format!("runtime-key-{}", std::process::id());
+    let keys_file = dir.join("keys");
+    std::fs::write(&keys_file, format!("# a comment\n{key}\n")).unwrap();
+    let settings = Settings {
+        api_keys_file: Some(keys_file),
+        allow_anonymous: false,
+        allowed_file_roots: vec![fixtures()],
+        ..Settings::default()
+    };
+    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let client = reqwest::Client::new();
+
+    let missing = client.get(format!("{base}/v1/status/poll/x")).send().await.unwrap();
+    assert_eq!(missing.status().as_u16(), 401);
+    let refusal = missing.text().await.unwrap();
+    assert!(!refusal.contains(&key), "the refusal must not echo the key");
+
+    let wrong = client
+        .get(format!("{base}/v1/status/poll/x"))
+        .header("X-Api-Key", "not-the-key")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong.status().as_u16(), 401);
+
+    let right = client
+        .get(format!("{base}/v1/status/poll/x"))
+        .header("X-Api-Key", &key)
+        .send()
+        .await
+        .unwrap();
+    // Authenticated, so the answer is a task 404, not a 401.
+    assert_eq!(right.status().as_u16(), 404);
+    // The operational endpoints stay open.
+    assert_eq!(
+        client.get(format!("{base}/health")).send().await.unwrap().status().as_u16(),
+        200
+    );
+}
+
+#[tokio::test]
+async fn anonymous_mode_needs_the_explicit_setting() {
+    let locked = Settings {
+        allow_anonymous: false,
+        ..Settings::default()
+    };
+    let (base, _server) = spawn(state_with(locked, Arc::new(WordChunker))).await;
+    assert_eq!(
+        reqwest::get(format!("{base}/v1/status/poll/x"))
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        401
+    );
+}
+
+#[tokio::test]
+async fn a_file_source_stays_under_its_allowed_root() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let client = reqwest::Client::new();
+    let fixture = "mixed-native-and-scanned.pdf";
+    let absolute_outside = std::env::var("HOME").map(|home| format!("{home}/.profile")).unwrap();
+
+    for (path, why) in [
+        ("../Cargo.toml".to_string(), "a parent component"),
+        (absolute_outside, "an absolute path"),
+        ("/etc/passwd".to_string(), "an absolute path"),
+    ] {
+        let (status, body) = json_response(
+            client
+                .post(format!("{base}/v1/convert/source"))
+                .json(&json!({ "source": { "kind": "file", "path": path } }))
+                .send()
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, 400, "{why} must be refused: {body}");
+        assert_eq!(body["error"]["code"], "invalid_source_path", "{why}");
+    }
+
+    let inside = client
+        .post(format!("{base}/v1/convert/source"))
+        .json(&json!({ "source": { "kind": "file", "path": fixture }, "options": { "output": "markdown" } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(inside.status().as_u16(), 200, "{}", inside.text().await.unwrap());
+}
+
+#[tokio::test]
+async fn named_follow_up_sources_are_refused_with_their_code() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (status, body) = json_response(
+        reqwest::Client::new()
+            .post(format!("{base}/v1/convert/source"))
+            .json(&json!({ "source": { "kind": "s3", "bucket": "b", "key": "k" } }))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 400);
+    assert_eq!(body["error"]["code"], "source_kind_not_supported");
+    assert!(body["error"]["message"].as_str().unwrap().contains("s3"));
+}
+
+#[tokio::test]
+async fn a_synchronous_conversion_is_the_library_render() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let path = fixtures().join("office/basic.docx");
+    let options = ConvertOptions {
+        output: Output::Markdown,
+        ..ConvertOptions::default()
+    };
+    let expected = convert_bytes_with(
+        &options,
+        &path,
+        &std::fs::read(&path).unwrap(),
+    )
+    .expect("library render");
+    let response = reqwest::Client::new()
+        .post(format!("{base}/v1/convert/source"))
+        .json(&json!({
+            "source": { "kind": "file", "path": "office/basic.docx" },
+            "options": { "output": "markdown" }
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(response.headers()["x-superdocuments-output"], "markdown");
+    assert_eq!(response.text().await.unwrap(), expected);
+}
+
+#[tokio::test]
+async fn a_multipart_upload_is_converted() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let response = upload(
+        &base,
+        "upload.md",
+        b"# Uploaded\n\nhello from the upload\n",
+        None,
+    )
+    .await;
+    assert_eq!(response.status().as_u16(), 200);
+    let text = response.text().await.unwrap();
+    assert!(text.contains("hello from the upload"), "{text}");
+}
+
+/// POST one multipart upload (`file` part, optional `options` JSON part).
+async fn upload(
+    base: &str,
+    filename: &str,
+    content: &[u8],
+    options: Option<&str>,
+) -> reqwest::Response {
+    let boundary = "X-BOUNDARY-370";
+    let mut body = Vec::new();
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(content);
+    if let Some(options) = options {
+        body.extend_from_slice(
+            format!(
+                "\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"options\"\r\n\r\n{options}"
+            )
+            .as_bytes(),
+        );
+    }
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    reqwest::Client::new()
+        .post(format!("{base}/v1/convert/file"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body)
+        .send()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_async_path_polls_and_serves_its_result() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let client = reqwest::Client::new();
+    let accepted: Value = client
+        .post(format!("{base}/v1/convert/source"))
+        .json(&json!({
+            "source": { "kind": "file", "path": "office/basic.docx" },
+            "async": true
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let id = accepted["task_id"].as_str().expect("task id").to_string();
+    let mut status = String::new();
+    for _ in 0..200 {
+        let poll: Value = client
+            .get(format!("{base}/v1/status/poll/{id}"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        status = poll["status"].as_str().unwrap().to_string();
+        if status != "pending" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(status, "success");
+    let result = client
+        .get(format!("{base}/v1/result/{id}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(result.status().as_u16(), 200);
+    let body = result.text().await.unwrap();
+    assert!(!body.is_empty());
+}
+
+#[tokio::test]
+async fn single_use_results_are_served_once() {
+    let settings = Settings {
+        single_use_results: true,
+        ..anonymous()
+    };
+    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let client = reqwest::Client::new();
+    let accepted: Value = client
+        .post(format!("{base}/v1/convert/source"))
+        .json(&json!({ "source": { "kind": "file", "path": "office/basic.docx" }, "async": true }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let id = accepted["task_id"].as_str().unwrap().to_string();
+    for _ in 0..200 {
+        let poll: Value = client
+            .get(format!("{base}/v1/status/poll/{id}"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if poll["status"] != "pending" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        client.get(format!("{base}/v1/result/{id}")).send().await.unwrap().status().as_u16(),
+        200
+    );
+    assert_eq!(
+        client.get(format!("{base}/v1/result/{id}")).send().await.unwrap().status().as_u16(),
+        404
+    );
+}
+
+#[tokio::test]
+async fn batch_isolates_a_failing_request() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let body: Value = reqwest::Client::new()
+        .post(format!("{base}/v1/batch"))
+        .json(&json!({
+            "requests": [
+                { "source": { "kind": "file", "path": "office/basic.docx" } },
+                { "source": { "kind": "file", "path": "does-not-exist.md" } },
+                { "source": { "kind": "file", "path": "office/basic.docx" }, "async": true }
+            ]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let entries = body.as_array().expect("array");
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[0]["status"], "success");
+    assert_eq!(entries[1]["status"], "error");
+    assert!(entries[1]["error"]["code"].is_string());
+    assert_eq!(entries[2]["status"], "accepted");
+    assert!(entries[2]["task_id"].is_string());
+}
+
+#[tokio::test]
+async fn the_body_cap_is_413_with_its_named_code() {
+    let settings = Settings {
+        max_request_body_bytes: 128,
+        ..anonymous()
+    };
+    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let big = "x".repeat(400);
+    let response = reqwest::Client::new()
+        .post(format!("{base}/v1/convert/source"))
+        .json(&json!({ "source": { "kind": "file", "path": "office/basic.docx" }, "options": { "extension": big } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 413);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "body_too_large");
+}
+
+#[tokio::test]
+async fn the_page_cap_is_422_with_its_named_code() {
+    let settings = Settings {
+        max_pages: 1,
+        ..anonymous()
+    };
+    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    // A generated two-page PDF (tests/common's writer).
+    let pdf = common::build(&[
+        common::page(None, Some("first page")),
+        common::page(None, Some("second page")),
+    ]);
+    let response = upload(&base, "two-pages.pdf", &pdf, None).await;
+    assert_eq!(response.status().as_u16(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "page_limit_exceeded");
+}
+
+#[tokio::test]
+async fn the_job_cap_is_429_with_its_named_code() {
+    let settings = Settings {
+        max_concurrent_jobs: 1,
+        ..anonymous()
+    };
+    let state = state_with(settings, Arc::new(WordChunker));
+    // Hold the one slot deterministically, then ask the HTTP face for another.
+    state.engine.jobs.admit("held-by-the-test").expect("admit");
+    let (base, _server) = spawn(state).await;
+    let response = reqwest::Client::new()
+        .post(format!("{base}/v1/convert/source"))
+        .json(&json!({ "source": { "kind": "file", "path": "office/basic.docx" }, "async": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 429);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "too_many_jobs");
+}
+
+#[tokio::test]
+async fn the_chunk_route_is_501_until_a_chunker_is_bound() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(superdocuments::serve::chunk::StubChunker))).await;
+    let (status, body) = json_response(
+        reqwest::Client::new()
+            .post(format!("{base}/v1/chunk/64"))
+            .json(&json!({ "content": "# A\none two three\n" }))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 501);
+    assert_eq!(body["error"]["code"], "chunker_not_wired");
+}
+
+#[tokio::test]
+async fn the_chunk_route_composes_over_a_bound_chunker() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (status, body) = json_response(
+        reqwest::Client::new()
+            .post(format!("{base}/v1/chunk/2"))
+            .json(&json!({ "content": "# A\nalpha beta gamma\n", "heading_context": true }))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["token_limit"], 2);
+    assert_eq!(body["chunks"][0]["heading"], "A");
+    assert_eq!(body["chunks"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn mcp_over_http_initialises_lists_tools_and_converts() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let client = reqwest::Client::new();
+    let initialize: Value = client
+        .post(format!("{base}/mcp"))
+        .json(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "test", "version": "1" } }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(initialize["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(initialize["result"]["serverInfo"]["name"], "superdocuments-mcp");
+
+    let list: Value = client
+        .post(format!("{base}/mcp"))
+        .json(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["convert", "chunk"]);
+
+    let call: Value = client
+        .post(format!("{base}/mcp"))
+        .json(&json!({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": { "name": "convert", "arguments": { "content": "# Hi\nbody\n", "filename": "a.md" } }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(call["result"]["isError"], false);
+    assert_eq!(call["result"]["content"][0]["text"], "# Hi\nbody\n");
+
+    // A notification is answered 202 with no body.
+    let notification = client
+        .post(format!("{base}/mcp"))
+        .json(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(notification.status().as_u16(), 202);
+}
+
+#[tokio::test]
+async fn mcp_calls_chunk_through_the_same_code() {
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let call: Value = reqwest::Client::new()
+        .post(format!("{base}/mcp"))
+        .json(&json!({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": { "name": "chunk", "arguments": { "content": "# H\na b c\n", "token_limit": 2 } }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(call["result"]["isError"], false);
+    let chunks: Value =
+        serde_json::from_str(call["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(chunks["chunks"][0]["heading"], "H");
+}

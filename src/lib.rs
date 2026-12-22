@@ -25,6 +25,8 @@ pub mod odt;
 pub(crate) mod ooxml;
 pub mod pdf;
 pub mod rst;
+#[cfg(feature = "serve")]
+pub mod serve;
 pub mod rtf;
 pub mod tex_text;
 pub mod webvtt;

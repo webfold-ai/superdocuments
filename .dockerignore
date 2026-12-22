@@ -1,0 +1,8 @@
+target
+.git
+.box
+.item-*
+docs/dist
+benches
+sheetfold/fuzz
+superdocuments_bindings/dist
