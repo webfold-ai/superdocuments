@@ -135,11 +135,11 @@
    Compiling sha2 v0.10.9
    Compiling apeiron v0.1.0 (https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c#1c3d4a1d)
    Compiling wirefold v0.2.1 (https://github.com/webfold-ai/wirefold?tag=v0.2.1#2e453229)
-   Compiling sheetfold v0.36.1 (/home/ctown-admin/factory/item797-render/sheetfold)
-   Compiling superdocuments v0.10.1 (/home/ctown-admin/factory/item797-render)
+   Compiling sheetfold v0.36.1 (sheetfold)
+   Compiling superdocuments v0.10.1 (.)
    Compiling pdf-inspector v1.27.2
    Compiling anydoc v0.2.5 (https://github.com/firecrawl/anydoc?rev=6feb6c2aedd69b97fa8af112ffeb187dcf79986e#6feb6c2a)
-   Compiling superdocuments-conversion-bench v0.1.0 (/home/ctown-admin/factory/item797-render/benches/conversion)
+   Compiling superdocuments-conversion-bench v0.1.0 (benches/conversion)
     Finished `release` profile [optimized] target(s) in 2m 39s
      Running `target/release/renders --fixtures ../../tests/fixtures --out ../../benches/rerun/2026-12-22-item797/renders.json --manifest ../../benches/rerun/2026-12-22-item797/renders-fixtures-sha256.txt --warmup 1 --samples 5 --iterations 5`
 README.md: markdown 0.5 us; yaml 39.2; html_split_page 4.3; text 1.5; vtt 0.2; latex 2.7; chunks 13.9; typed 26.1; tokens 236 vs words 98 vs chars 796
