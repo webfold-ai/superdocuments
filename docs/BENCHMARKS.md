@@ -158,18 +158,18 @@ cd benches/readme-charts && cargo run   # redraws docs/img/*.png from the receip
 
 The model-free renders of the typed document against Markdown, on the same fixtures: the repository's own `tests/fixtures` (106 readable documents in 25 extensions, PDFs included), each converted once to a DoclingDocument, then every render timed hot on that same document (the output consumed by `black_box`; median of 5 sample means of 5 iterations after 1 warm-up call). Markdown is `document::convert_bytes` on the same bytes (PDFs through `pdf::extract_markdown`), and the typed build is timed separately because it is what every render shares.
 
-| Render | Median per fixture | Over Markdown |
-|---|---:|---:|
-| Markdown (`convert_bytes`) | 26.2 µs | 1.00× |
-| typed build (DoclingDocument) | 64.5 µs | 2.46× |
-| YAML | 32.6 µs | 1.24× |
-| html_split_page | 3.8 µs | 0.15× |
-| plain text | 1.6 µs | 0.06× |
-| WebVTT | 0.2 µs | 0.01× |
-| LaTeX | 2.8 µs | 0.11× |
-| chunks | 7.7 µs | 0.29× |
+| Render | Render only | Parse + render | Over Markdown |
+|---|---:|---:|---:|
+| Markdown (`convert_bytes`) | 26.2 µs | - | 1.00× |
+| typed build (DoclingDocument) | 64.5 µs | - | 2.46× |
+| YAML | 32.6 µs | 108.2 µs | 4.12× |
+| html_split_page | 3.8 µs | 67.4 µs | 2.57× |
+| plain text | 1.6 µs | 65.6 µs | 2.50× |
+| WebVTT | 0.2 µs | 64.5 µs | 2.46× |
+| LaTeX | 2.8 µs | 67.4 µs | 2.57× |
+| chunks | 7.7 µs | 76.8 µs | 2.93× |
 
-The typed build is the expensive step (2.46× Markdown); every render of it is cheaper than Markdown, YAML the most expensive at 1.24×.
+`Render only` is the render on a prebuilt typed document. `Parse + render` is that fixture's typed build plus its render, median per fixture, and `Over Markdown` is based on it: a consumer of a render pays both, while the Markdown column is already parse and write. The typed build dominates: parse plus render runs from 2.46× (WebVTT, whose render is nearly free) to 4.12× (YAML) of Markdown, so no render is cheaper than Markdown end to end; YAML's own cost is 1.24× Markdown on top of the typed build.
 
 Receipt: command `renders --fixtures tests/fixtures --out renders.json --manifest renders-fixtures-sha256.txt --warmup 1 --samples 5 --iterations 5`; fixtures: `tests/fixtures`, sha256 of every file in [`renders-fixtures-sha256.txt`](../benches/rerun/2026-12-22/renders-fixtures-sha256.txt); machine: the build box, 8 cores, rustc 1.96.0; date 2026-12-22; raw output: [`renders.json`](../benches/rerun/2026-12-22/renders.json) and [`renders.log`](../benches/rerun/2026-12-22/renders.log).
 

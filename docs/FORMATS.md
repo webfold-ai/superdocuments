@@ -696,7 +696,7 @@ Source: <https://docling.org/formats/>, "Docling Supported Formats: 38 Inputs, 1
 
 | docling `--to` | Ours | Verdict | Reason |
 |---|---|---|---|
-| `md` | `document::convert_bytes`, `mdwrite` | done | Every reader emits Markdown; a Markdown render of the typed document is not rebuilt in this slice. |
+| `md` | `document::convert_bytes`, `mdwrite` | done | Every reader emits Markdown (`mdwrite` writes the shared AST); this row describes the input readers, since a Markdown render of the typed document is not in this slice. |
 | `json` | `DoclingDocument::to_json` / `to_json_pretty` | done | The DoclingDocument contract itself (1.13.0). |
 | `yaml` | `DoclingDocument::export_to_yaml` | done | The JSON document's content as block YAML: one value, two serialisations. |
 | `html` | - | not-us | The HTML renderer is exposed per page (`html_split_page`); a single-page wrapper is the same renderer without the page split and is not exposed in this slice. |
@@ -716,7 +716,7 @@ Every render either round-trips through the matching reader in a test, or its lo
 | Render | Verdict | Round trip, or the loss |
 |---|---|---|
 | YAML | round-trips | The unit tests in `src/docling/render.rs` re-read the YAML with a test-only subset parser and compare it with `export_to_dict`: the same JSON value. Nothing is lost relative to JSON, because it is the same value (the emitter is purpose-built rather than `serde_yaml`, which is deprecated and would churn the lock for one render). |
-| html_split_page | lossy | The page text round-trips through the HTML reader (`tests/docling_render.rs`, `html_split_page_puts_each_page_image_beside_its_html`). Lost: page geometry beyond the page number, page images (the composition point), furniture, table spans and column widths (a span becomes empty cells), and any inline formatting the typed document does not carry. |
+| html_split_page | lossy | The test (`tests/docling_render.rs`, `html_split_page_puts_each_page_image_beside_its_html`) checks that each page's HTML carries that page's text and that a page-image source's bytes become a data URI; it does not re-read the HTML. Lost: page geometry beyond the page number, page images (the composition point), furniture, table spans and column widths (a span becomes empty cells), and any inline formatting the typed document does not carry. |
 | text | lossy | Text is preserved in reading order with list markers and ` \| ` between table cells (`text_render_keeps_reading_order_and_structure`). Lost: heading levels, list nesting beyond indentation, table cell spans, links and emphasis (already plain in the typed document), and page markers. |
 | WebVTT | round-trips (cues) | A WebVTT input parsed to cues, exported and re-parsed gives the same cues (`webvtt_round_trips_through_the_reader`). Lost: cue settings and NOTE/STYLE/REGION blocks, and a `--`+`>` inside cue text is written with a zero-width space so the file stays parseable. A document with no timed source has no cues (`WEBVTT` alone), because WebVTT has no place for untimed text (`webvtt_of_a_document_without_times_has_no_cues`). |
 | LaTeX | lossy | Text round-trips through the LaTeX reader (`latex_round_trips_through_the_latex_parser`). Lost: inline emphasis and link targets, image bytes, page geometry, table cell spans and the column specification, and a code block containing `\end{verbatim}` cannot be represented. |
