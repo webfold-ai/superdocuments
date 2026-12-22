@@ -18,8 +18,8 @@ use serde_json::{json, Value};
 
 use crate::serve::caps;
 use crate::serve::convert::{
-    chunk_request, convert_source as do_convert_source, convert_upload, ChunkRequest, Conversion, ConvertOptionsSpec,
-    ConvertSourceRequest, Upload,
+    chunk_request, convert_source as do_convert_source, convert_upload, ChunkRequest, Conversion,
+    ConvertOptionsSpec, ConvertSourceRequest, Upload,
 };
 use crate::serve::error::ApiError;
 use crate::serve::jobs::{self, JobResult};
@@ -261,7 +261,9 @@ async fn convert_file(
         }
     }
     if !have_file {
-        return Err(ApiError::invalid("the multipart upload has no `file` field"));
+        return Err(ApiError::invalid(
+            "the multipart upload has no `file` field",
+        ));
     }
     Ok(conversion_response(convert_upload(&state, upload)?))
 }
@@ -425,5 +427,7 @@ pub async fn body_text(body: Body) -> Result<String, ApiError> {
 
 /// The headers the protected routes read (kept for the tests).
 pub fn api_key_header(headers: &HeaderMap) -> Option<&str> {
-    headers.get("x-api-key").and_then(|value| value.to_str().ok())
+    headers
+        .get("x-api-key")
+        .and_then(|value| value.to_str().ok())
 }

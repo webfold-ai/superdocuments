@@ -127,8 +127,8 @@ dependencies = [
 
 [[package]]
 name = "apeiron"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc#85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc"
+version = "0.2.0"
+source = "git+https://github.com/webfold-ai/apeiron?tag=v0.2.0#e98d525f3cbe10f8a2a93bf21af235bfc750235e"
 dependencies = [
  "libc",
 ]
@@ -1073,7 +1073,7 @@ dependencies = [
 name = "sheetfold"
 version = "0.36.1"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "apeiron 0.2.0",
  "atoi_simd",
  "byteorder",
  "codepage",
@@ -1122,9 +1122,9 @@ dependencies = [
 
 [[package]]
 name = "superdocuments"
-version = "0.9.1"
+version = "0.10.1"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "apeiron 0.2.0",
  "encoding_rs",
  "quick-xml 0.42.0",
  "serde",
@@ -1139,7 +1139,7 @@ name = "superdocuments-conversion-bench"
 version = "0.1.0"
 dependencies = [
  "anydoc",
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "apeiron 0.1.0",
  "serde_json",
  "sha2 0.10.9",
  "superdocuments",
@@ -1405,10 +1405,10 @@ dependencies = [
 
 [[package]]
 name = "wirefold"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7#c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7"
+version = "0.2.1"
+source = "git+https://github.com/webfold-ai/wirefold?tag=v0.2.1#2e45322947c5883f6202728778f16807feb873af"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron 0.2.0",
 ]
 
 [[package]]

@@ -87,7 +87,10 @@ pub fn tools() -> Value {
 /// response is written).
 pub async fn dispatch(state: &Arc<AppState>, request: Value) -> Option<Value> {
     let id = request.get("id").cloned();
-    let method = request.get("method").and_then(Value::as_str).unwrap_or_default();
+    let method = request
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     // A notification (no id) never gets a response.
     let id = id?;
     let response = match method {
@@ -164,7 +167,11 @@ pub async fn dispatch(state: &Arc<AppState>, request: Value) -> Option<Value> {
     Some(response)
 }
 
-async fn call_tool(state: &Arc<AppState>, name: &str, arguments: Value) -> Result<String, ApiError> {
+async fn call_tool(
+    state: &Arc<AppState>,
+    name: &str,
+    arguments: Value,
+) -> Result<String, ApiError> {
     let options = ConvertOptionsSpec {
         output: arguments
             .get("output")

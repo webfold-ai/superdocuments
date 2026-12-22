@@ -77,9 +77,7 @@ async fn run() -> Result<(), String> {
         settings.allow_anonymous = true;
     }
     if settings.allow_anonymous {
-        eprintln!(
-            "superdocuments-serve: allow_anonymous is on; this is for a local laptop ONLY"
-        );
+        eprintln!("superdocuments-serve: allow_anonymous is on; this is for a local laptop ONLY");
     }
     let engine = Engine::new(&settings)?;
     let state = AppState::new(settings.clone(), engine);
@@ -90,7 +88,10 @@ async fn run() -> Result<(), String> {
         .local_addr()
         .map(|address| address.to_string())
         .unwrap_or_else(|_| settings.bind.clone());
-    eprintln!("superdocuments-serve {} listening on http://{address}", env!("CARGO_PKG_VERSION"));
+    eprintln!(
+        "superdocuments-serve {} listening on http://{address}",
+        env!("CARGO_PKG_VERSION")
+    );
     axum::serve(listener, app(Arc::clone(&state)))
         .with_graceful_shutdown(shutdown())
         .await

@@ -109,9 +109,9 @@ impl Settings {
             let (key, value) = line
                 .split_once('=')
                 .ok_or_else(|| format!("line {}: expected `key = value`", number + 1))?;
-            settings.set(key.trim(), value.trim()).map_err(|error| {
-                format!("line {}: {error}", number + 1)
-            })?;
+            settings
+                .set(key.trim(), value.trim())
+                .map_err(|error| format!("line {}: {error}", number + 1))?;
         }
         Ok(settings)
     }
@@ -122,12 +122,11 @@ impl Settings {
             "api_keys_file" => self.api_keys_file = Some(PathBuf::from(parse_string(value)?)),
             "allow_anonymous" => self.allow_anonymous = parse_bool(value)?,
             "allowed_file_roots" => {
-                self.allowed_file_roots = parse_list(value)?.into_iter().map(PathBuf::from).collect()
+                self.allowed_file_roots =
+                    parse_list(value)?.into_iter().map(PathBuf::from).collect()
             }
             "sync_wait_secs" => self.sync_wait_secs = parse_u64(value)?,
-            "max_request_body_bytes" => {
-                self.max_request_body_bytes = parse_usize(value)?
-            }
+            "max_request_body_bytes" => self.max_request_body_bytes = parse_usize(value)?,
             "max_pages" => self.max_pages = parse_u32(value)?,
             "max_concurrent_jobs" => self.max_concurrent_jobs = parse_usize(value)?,
             "job_ttl_secs" => self.job_ttl_secs = parse_u64(value)?,
@@ -266,7 +265,10 @@ chunk_heading_context = false
 "#;
         let settings = Settings::parse(text).expect("parse");
         assert_eq!(settings.bind, "0.0.0.0:9000");
-        assert_eq!(settings.api_keys_file.as_deref(), Some(Path::new("/etc/superdocuments/keys")));
+        assert_eq!(
+            settings.api_keys_file.as_deref(),
+            Some(Path::new("/etc/superdocuments/keys"))
+        );
         assert_eq!(settings.allowed_file_roots.len(), 2);
         assert_eq!(settings.sync_wait_secs, 5);
         assert_eq!(settings.max_pages, 7);

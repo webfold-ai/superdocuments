@@ -314,7 +314,11 @@ pub async fn chunk_request(
         })
         .map_err(|error| {
             if error.code == "chunker_not_wired" {
-                ApiError::new(StatusCode::NOT_IMPLEMENTED, "chunker_not_wired", error.message)
+                ApiError::new(
+                    StatusCode::NOT_IMPLEMENTED,
+                    "chunker_not_wired",
+                    error.message,
+                )
             } else {
                 ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, error.code, error.message)
             }

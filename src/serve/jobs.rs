@@ -81,9 +81,19 @@ impl JobStore {
         }
         if inner.jobs.len() >= self.max_stored {
             // Evict the oldest finished job; refuse when every slot is running.
-            let finished = inner.order.iter().find(|id| {
-                matches!(inner.jobs.get(*id), Some(Job { state: JobState::Done(_), .. }))
-            }).cloned();
+            let finished = inner
+                .order
+                .iter()
+                .find(|id| {
+                    matches!(
+                        inner.jobs.get(*id),
+                        Some(Job {
+                            state: JobState::Done(_),
+                            ..
+                        })
+                    )
+                })
+                .cloned();
             match finished {
                 Some(old) => {
                     inner.jobs.remove(&old);
@@ -174,6 +184,11 @@ impl JobStore {
     /// How many jobs are stored.
     pub fn len(&self) -> usize {
         self.inner.lock().expect("job store lock").jobs.len()
+    }
+
+    /// Whether no job is stored.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     fn purge(&self, inner: &mut Inner) {

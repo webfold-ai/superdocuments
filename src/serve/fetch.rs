@@ -148,10 +148,12 @@ pub fn read_file(state: &Arc<AppState>, path: &str) -> Result<FetchedSource, Api
             "a file source path must be relative to an allowed root, not absolute",
         ));
     }
-    if requested
-        .components()
-        .any(|component| matches!(component, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
-    {
+    if requested.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "invalid_source_path",

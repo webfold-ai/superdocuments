@@ -24,7 +24,8 @@ fn fixtures() -> PathBuf {
 }
 
 fn all_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display())) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()))
+    {
         let entry = entry.expect("dir entry");
         let path = entry.path();
         if path.is_dir() {

@@ -104,7 +104,13 @@ impl IntoResponse for ApiError {
 
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} ({}): {}", self.code, self.status.as_u16(), self.message)
+        write!(
+            f,
+            "{} ({}): {}",
+            self.code,
+            self.status.as_u16(),
+            self.message
+        )
     }
 }
 
@@ -121,7 +127,11 @@ mod tests {
             (ApiError::unauthorized(), "unauthorized", 401),
             (ApiError::task_not_found("t"), "task_not_found", 404),
             (ApiError::body_too_large(1, None), "body_too_large", 413),
-            (ApiError::page_limit_exceeded(2, 1), "page_limit_exceeded", 422),
+            (
+                ApiError::page_limit_exceeded(2, 1),
+                "page_limit_exceeded",
+                422,
+            ),
             (ApiError::too_many_jobs(1), "too_many_jobs", 429),
             (ApiError::chunker_not_wired(), "chunker_not_wired", 501),
         ];

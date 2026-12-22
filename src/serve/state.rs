@@ -33,10 +33,7 @@ impl Engine {
     }
 
     /// Initialise the engine with a chosen chunker (tests, and the 369 binding).
-    pub fn with_chunker(
-        settings: &Settings,
-        chunker: Arc<dyn Chunker>,
-    ) -> Result<Self, String> {
+    pub fn with_chunker(settings: &Settings, chunker: Arc<dyn Chunker>) -> Result<Self, String> {
         let keys = match &settings.api_keys_file {
             Some(path) => ApiKeys::from_file(path)?,
             None => ApiKeys::empty(),

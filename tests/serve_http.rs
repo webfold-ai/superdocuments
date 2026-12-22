@@ -27,7 +27,10 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-fn state_with(settings: Settings, chunker: Arc<dyn superdocuments::serve::chunk::Chunker>) -> Arc<AppState> {
+fn state_with(
+    settings: Settings,
+    chunker: Arc<dyn superdocuments::serve::chunk::Chunker>,
+) -> Arc<AppState> {
     let engine = Engine::with_chunker(&settings, chunker).expect("engine");
     AppState::new(settings, engine)
 }
@@ -64,20 +67,30 @@ async fn health_ready_version_and_capabilities_answer() {
     let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
     let client = reqwest::Client::new();
 
-    let (status, body) = json_response(client.get(format!("{base}/health")).send().await.unwrap()).await;
+    let (status, body) =
+        json_response(client.get(format!("{base}/health")).send().await.unwrap()).await;
     assert_eq!(status, 200);
     assert_eq!(body["status"], "ok");
 
-    let (status, body) = json_response(client.get(format!("{base}/ready")).send().await.unwrap()).await;
+    let (status, body) =
+        json_response(client.get(format!("{base}/ready")).send().await.unwrap()).await;
     assert_eq!(status, 200);
     assert_eq!(body["status"], "ready");
 
-    let (status, body) = json_response(client.get(format!("{base}/version")).send().await.unwrap()).await;
+    let (status, body) =
+        json_response(client.get(format!("{base}/version")).send().await.unwrap()).await;
     assert_eq!(status, 200);
     assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
     assert!(body["git_sha"].is_string());
 
-    let (status, body) = json_response(client.get(format!("{base}/capabilities")).send().await.unwrap()).await;
+    let (status, body) = json_response(
+        client
+            .get(format!("{base}/capabilities"))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
     assert_eq!(status, 200);
     assert_eq!(body["store"]["kind"], "in-process");
     assert_eq!(body["chunker"]["wired"], true);
@@ -147,9 +160,7 @@ async fn every_route_in_the_contract_is_implemented_or_named_in_capabilities() {
     let follow_up_text = serde_json::to_string(follow_ups).unwrap();
     for (path, item) in document["paths"].as_object().unwrap() {
         for method in item.as_object().unwrap().keys() {
-            let found = implemented
-                .iter()
-                .any(|(m, p)| m == method && p == path);
+            let found = implemented.iter().any(|(m, p)| m == method && p == path);
             assert!(
                 found || follow_up_text.contains(path),
                 "route {method} {path} is neither implemented nor listed in /capabilities"
@@ -173,7 +184,11 @@ async fn a_missing_or_wrong_key_is_refused_and_a_right_key_is_accepted() {
     let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
     let client = reqwest::Client::new();
 
-    let missing = client.get(format!("{base}/v1/status/poll/x")).send().await.unwrap();
+    let missing = client
+        .get(format!("{base}/v1/status/poll/x"))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(missing.status().as_u16(), 401);
     let refusal = missing.text().await.unwrap();
     assert!(!refusal.contains(&key), "the refusal must not echo the key");
@@ -196,7 +211,13 @@ async fn a_missing_or_wrong_key_is_refused_and_a_right_key_is_accepted() {
     assert_eq!(right.status().as_u16(), 404);
     // The operational endpoints stay open.
     assert_eq!(
-        client.get(format!("{base}/health")).send().await.unwrap().status().as_u16(),
+        client
+            .get(format!("{base}/health"))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
         200
     );
 }
@@ -223,7 +244,9 @@ async fn a_file_source_stays_under_its_allowed_root() {
     let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
     let client = reqwest::Client::new();
     let fixture = "mixed-native-and-scanned.pdf";
-    let absolute_outside = std::env::var("HOME").map(|home| format!("{home}/.profile")).unwrap();
+    let absolute_outside = std::env::var("HOME")
+        .map(|home| format!("{home}/.profile"))
+        .unwrap();
 
     for (path, why) in [
         ("../Cargo.toml".to_string(), "a parent component"),
@@ -249,7 +272,12 @@ async fn a_file_source_stays_under_its_allowed_root() {
         .send()
         .await
         .unwrap();
-    assert_eq!(inside.status().as_u16(), 200, "{}", inside.text().await.unwrap());
+    assert_eq!(
+        inside.status().as_u16(),
+        200,
+        "{}",
+        inside.text().await.unwrap()
+    );
 }
 
 #[tokio::test]
@@ -277,12 +305,8 @@ async fn a_synchronous_conversion_is_the_library_render() {
         output: Output::Markdown,
         ..ConvertOptions::default()
     };
-    let expected = convert_bytes_with(
-        &options,
-        &path,
-        &std::fs::read(&path).unwrap(),
-    )
-    .expect("library render");
+    let expected = convert_bytes_with(&options, &path, &std::fs::read(&path).unwrap())
+        .expect("library render");
     let response = reqwest::Client::new()
         .post(format!("{base}/v1/convert/source"))
         .json(&json!({
@@ -426,11 +450,23 @@ async fn single_use_results_are_served_once() {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     assert_eq!(
-        client.get(format!("{base}/v1/result/{id}")).send().await.unwrap().status().as_u16(),
+        client
+            .get(format!("{base}/v1/result/{id}"))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
         200
     );
     assert_eq!(
-        client.get(format!("{base}/v1/result/{id}")).send().await.unwrap().status().as_u16(),
+        client
+            .get(format!("{base}/v1/result/{id}"))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
         404
     );
 }
@@ -522,7 +558,11 @@ async fn the_job_cap_is_429_with_its_named_code() {
 
 #[tokio::test]
 async fn the_chunk_route_is_501_until_a_chunker_is_bound() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(superdocuments::serve::chunk::StubChunker))).await;
+    let (base, _server) = spawn(state_with(
+        anonymous(),
+        Arc::new(superdocuments::serve::chunk::StubChunker),
+    ))
+    .await;
     let (status, body) = json_response(
         reqwest::Client::new()
             .post(format!("{base}/v1/chunk/64"))
@@ -571,7 +611,10 @@ async fn mcp_over_http_initialises_lists_tools_and_converts() {
         .await
         .unwrap();
     assert_eq!(initialize["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(initialize["result"]["serverInfo"]["name"], "superdocuments-mcp");
+    assert_eq!(
+        initialize["result"]["serverInfo"]["name"],
+        "superdocuments-mcp"
+    );
 
     let list: Value = client
         .post(format!("{base}/mcp"))
