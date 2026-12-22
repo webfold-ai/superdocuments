@@ -2,12 +2,14 @@
 
 ### Added
 
+- `DoclingDocument` renders: `export_to_yaml`, `export_to_text`, `export_to_vtt`, `export_to_latex` and `export_to_html_split_page` (the page-image half is a `PageImageSource` composition point for the page rasteriser), and `docling::chunk` - heading-aware, token-limited chunks as JSON with the documented `charclass-approx-v1` token approximation. `docs/FORMATS.md` carries the twelve-row output table matching docling's formats page and each render's round-trip-or-loss verdict (Orca item 369).
 - `benches/conversion/`: the conversion benchmark harness - `documents` (per-fixture latency against anydoc), `throughput` (1 to 64 workers, five configurations, against anydoc) and `pdf_text` (character error rate and latency against poppler's `pdftotext` and Tesseract run directly) - with its rerun receipts under `benches/rerun/2026-12-14/`. `docs/BENCHMARKS.md` quotes only those receipts, each with its command, fixtures, machine and date; the README's benchmark section summarises them, and `benches/readme-charts` redraws the charts from them.
 - The copy-voice gate (`work/bin/copy_voice_gate.py`) runs in CI on the README, the benchmarks page and the docs.
 - A CI job builds the benchmark harness from its committed lockfile.
 
 ### Changed
 
+- `docs/BENCHMARKS.md`: the typed-document render latency table (Markdown, the typed build, YAML, html_split_page, text, WebVTT, LaTeX and chunks over the 106 `tests/fixtures` documents) with its receipt under `benches/rerun/2026-12-22/` (Orca item 369).
 - README: the status blockquote is gone; the quick start goes through the `superdocuments` CLI and its typed options; the benchmark section carries the rerun's numbers and the limits are stated once. The benchmark-suite pages that linked only to private repositories (`docs/SETUP.md`, `RUN.md`, `EVAL.md`, `REPORT.md`) are removed, and every remaining link resolves for an anonymous reader.
 - **OCR no longer needs Poppler.** `pdftoppm` (GPL) is gone from the OCR path: a scanned page is an
   image XObject in the file, so it is handed to Tesseract at its **native resolution** — PNG and JPEG
