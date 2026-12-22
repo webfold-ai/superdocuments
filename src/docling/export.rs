@@ -301,6 +301,27 @@ impl Builder {
         self_ref
     }
 
+    /// Add a text item carrying a track source (a timed cue), for the WebVTT
+    /// round trip, and return its `self_ref`.
+    pub fn add_text_with_source(&mut self, spec: TextSpec<'_>, source: Vec<TrackSource>) -> String {
+        let reference = self.add_text(spec);
+        let index = self
+            .doc
+            .texts
+            .as_ref()
+            .map_or(0, Vec::len)
+            .saturating_sub(1);
+        if let Some(item) = self
+            .doc
+            .texts
+            .as_mut()
+            .and_then(|items| items.get_mut(index))
+        {
+            item["source"] = serde_json::to_value(source).unwrap_or(serde_json::Value::Null);
+        }
+        reference
+    }
+
     /// Add a group and return its `self_ref`.
     pub fn add_group(&mut self, label: &str, parent: &str, layer: &str) -> String {
         let index = self.doc.groups.as_ref().map_or(0, Vec::len);
@@ -542,6 +563,27 @@ pub fn from_markdown_document(doc: &crate::markdown::MarkdownDocument) -> Doclin
 /// Export Markdown text.
 pub fn from_markdown(markdown: &str) -> DoclingDocument {
     from_markdown_document(&crate::markdown::parse(markdown))
+}
+
+/// Export a WebVTT transcript: one text item per cue, carrying the cue's
+/// identifier and times as its `source`, so the document keeps the time
+/// structure and the WebVTT render can write the cues back.
+pub fn from_vtt(transcript: &crate::webvtt::Transcript) -> DoclingDocument {
+    let mut builder = Builder::new("document");
+    for cue in &transcript.cues {
+        let source = TrackSource {
+            identifier: cue.id.clone(),
+            start_time: crate::docling::render::parse_vtt_timestamp(&cue.start),
+            end_time: crate::docling::render::parse_vtt_timestamp(&cue.end),
+            kind: Some("captions".into()),
+            voice: None,
+        };
+        builder.add_text_with_source(
+            TextSpec::new("text", cue.text.clone(), "#/body"),
+            vec![source],
+        );
+    }
+    builder.finish()
 }
 
 // ── ast::Doc source ────────────────────────────────────────────────────────
@@ -863,6 +905,11 @@ pub fn convert_bytes(
         doc.origin = Some(origin.into_document_origin());
         return Ok(doc);
     }
+    if ext == "vtt" || ext == "webvtt" {
+        let mut doc = from_vtt(&crate::webvtt::parse(data)?);
+        doc.origin = Some(origin.into_document_origin());
+        return Ok(doc);
+    }
     let markdown = crate::document::convert_bytes(extension, data)?;
     let mut doc = from_markdown(&markdown);
     doc.origin = Some(origin.into_document_origin());
@@ -886,6 +933,11 @@ pub fn convert_path(path: &Path) -> Result<DoclingDocument, String> {
     if extension == "pdf" {
         let graph = crate::graph::from_pdf_path(path).map_err(|e| e.to_string())?;
         let mut doc = from_graph(&graph);
+        doc.origin = Some(origin.into_document_origin());
+        return Ok(doc);
+    }
+    if extension == "vtt" || extension == "webvtt" {
+        let mut doc = from_vtt(&crate::webvtt::parse(&data)?);
         doc.origin = Some(origin.into_document_origin());
         return Ok(doc);
     }
