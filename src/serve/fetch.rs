@@ -2,16 +2,19 @@
 //! configured allowed root (read).
 //!
 //! The `http` source is an SSRF surface, so the fetch is guarded (item 370
-//! review round 1): an `http`/`https` scheme allow-list; the host is resolved
-//! and every resolved address is classified - loopback, RFC 1918 private,
-//! link-local (the cloud-metadata class), unspecified and multicast, and their
-//! IPv6 forms (loopback, unique-local, link-local, and IPv4-mapped addresses
-//! classified as their IPv4 address) - REFUSED unless the operator explicitly
-//! sets `allow_private_addresses`; every redirect hop is re-resolved and
-//! re-classified before it is followed, under `max_redirect_hops`; and the
-//! size cap (`max_source_bytes`) is enforced while the body streams. The
-//! connection is pinned to the addresses the guard classified, so a DNS
-//! answer cannot change between the check and the fetch.
+//! review round 1, hardened in the item 370 follow-up): an `http`/`https`
+//! scheme allow-list; the host is resolved and every resolved address is
+//! classified - loopback, RFC 1918 private, link-local (the cloud-metadata
+//! class), unspecified, the whole this-network block `0.0.0.0/8`, multicast,
+//! and the carrier-grade NAT shared range `100.64.0.0/10`, plus the IPv6 forms
+//! (loopback, unique-local, link-local, and the IPv4-mapped, IPv4-compatible
+//! and NAT64 embeddings classified as their embedded IPv4 address) - REFUSED
+//! unless the operator explicitly sets `allow_private_addresses`; every
+//! redirect hop is re-resolved and re-classified before it is followed, under
+//! `max_redirect_hops`; and the size cap (`max_source_bytes`) is enforced
+//! while the body streams. The connection is pinned to the addresses the
+//! guard classified, so a DNS answer cannot change between the check and the
+//! fetch.
 //!
 //! The other docling source kinds (`s3`, `gcs`, `azure_blob`, `google_drive`)
 //! are named follow-ups: a request for them is refused with
@@ -73,9 +76,12 @@ pub fn default_resolver() -> HostResolver {
 }
 
 /// The refused address classes, by name. IPv4: loopback, RFC 1918 private,
-/// link-local (the cloud-metadata class), unspecified and multicast. IPv6:
-/// loopback, unique-local, link-local, unspecified and multicast, plus the
-/// IPv4-mapped forms (classified as their IPv4 address).
+/// link-local (the cloud-metadata class), unspecified, the whole this-network
+/// block (the all-zeros range `0.0.0.0/8`, of which the unspecified address is
+/// one endpoint), multicast, and the carrier-grade NAT shared range
+/// (`100.64.0.0/10`, RFC 6598). IPv6: loopback, unique-local, link-local,
+/// unspecified and multicast, plus the IPv4-mapped, IPv4-compatible and NAT64
+/// forms (each classified as its embedded IPv4 address).
 fn refused_class(ip: IpAddr) -> Option<&'static str> {
     match ip {
         IpAddr::V4(v4) => refused_class_v4(v4),
@@ -94,6 +100,15 @@ fn refused_class_v4(ip: Ipv4Addr) -> Option<&'static str> {
         Some("unspecified")
     } else if ip.is_multicast() {
         Some("multicast")
+    } else if ip.octets()[0] == 0 {
+        // The rest of the this-network block 0.0.0.0/8: no HTTP target is
+        // ever an all-zeros-prefix address (the unspecified endpoint 0.0.0.0
+        // is named above).
+        Some("this-network")
+    } else if ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 0x40 {
+        // 100.64.0.0/10: carrier-grade NAT, the shared address space between
+        // a carrier and its subscribers (RFC 6598).
+        Some("carrier-grade NAT")
     } else {
         None
     }
@@ -116,6 +131,27 @@ fn refused_class_v6(ip: Ipv6Addr) -> Option<&'static str> {
         Some("unspecified")
     } else if ip.is_multicast() {
         Some("multicast")
+    } else if octets[..12].iter().all(|byte| *byte == 0) {
+        // The deprecated IPv4-compatible form `::a.b.c.d` (RFC 4291): the
+        // first twelve octets are zero and the address is not itself :: or
+        // ::1 (both named above), so the last four octets are the embedded
+        // IPv4 address - classified as its IPv4 self.
+        refused_class_v4(Ipv4Addr::new(
+            octets[12], octets[13], octets[14], octets[15],
+        ))
+    } else if octets[0] == 0x00
+        && octets[1] == 0x64
+        && octets[2] == 0xff
+        && octets[3] == 0x9b
+        && octets[4..12].iter().all(|byte| *byte == 0)
+    {
+        // The NAT64 well-known prefix `64:ff9b::/96` (RFC 6052): the last
+        // four octets are the embedded IPv4 address, translated by a NAT64
+        // gateway - classified as its IPv4 self. A public embedded address
+        // (a genuine NAT64 destination) passes.
+        refused_class_v4(Ipv4Addr::new(
+            octets[12], octets[13], octets[14], octets[15],
+        ))
     } else {
         None
     }
@@ -123,9 +159,17 @@ fn refused_class_v6(ip: Ipv6Addr) -> Option<&'static str> {
 
 /// The classes `allow_private_addresses` turns on (an explicit operator
 /// choice for self-hosted internal sources): loopback, the RFC 1918 private
-/// ranges, link-local, and the IPv6 unique-local and link-local forms.
-/// Unspecified and multicast stay refused even with the setting: no HTTP
-/// target is ever the zero address or a multicast group.
+/// ranges, link-local, and the IPv6 unique-local and link-local forms. The
+/// setting's semantics are unchanged by the later additions: it turns on the
+/// private classes as a whole and nothing else. The whole this-network block
+/// and the carrier-grade NAT shared range stay refused even with the setting
+/// (no HTTP target is ever a this-network address, and carrier-grade NAT is
+/// shared transit space, not self-hosted infra), and the IPv4-compatible and
+/// NAT64 embeddings are not classes of their own: they take their embedded
+/// literal's class, so the setting governs them exactly as it governs the
+/// plain and IPv4-mapped forms of the same literal. Unspecified and multicast
+/// stay refused even with the setting: no HTTP target is ever the zero
+/// address or a multicast group.
 fn allowed_when_private(class: &str) -> bool {
     matches!(
         class,
@@ -504,7 +548,7 @@ mod tests {
 
     #[test]
     fn the_classifier_refuses_every_named_class() {
-        let refused: [(IpAddr, &str); 13] = [
+        let refused: [(IpAddr, &str); 24] = [
             ("127.0.0.1".parse().unwrap(), "loopback"),
             ("127.8.8.8".parse().unwrap(), "loopback"),
             ("10.1.2.3".parse().unwrap(), "private (RFC 1918)"),
@@ -518,6 +562,21 @@ mod tests {
             ("fd00::5".parse().unwrap(), "unique-local"),
             ("fe80::1".parse().unwrap(), "link-local"),
             ("ff02::1".parse().unwrap(), "multicast"),
+            // The whole this-network block, not only the unspecified address.
+            ("0.1.2.3".parse().unwrap(), "this-network"),
+            ("0.255.255.255".parse().unwrap(), "this-network"),
+            // The carrier-grade NAT shared range, both endpoints in.
+            ("100.64.0.1".parse().unwrap(), "carrier-grade NAT"),
+            ("100.100.100.100".parse().unwrap(), "carrier-grade NAT"),
+            ("100.127.255.255".parse().unwrap(), "carrier-grade NAT"),
+            // The IPv4-compatible embedding (::a.b.c.d) is its IPv4 self.
+            ("::127.0.0.1".parse().unwrap(), "loopback"),
+            ("::10.0.0.9".parse().unwrap(), "private (RFC 1918)"),
+            ("::169.254.169.254".parse().unwrap(), "link-local"),
+            // The NAT64 embedding (64:ff9b::a.b.c.d) is its IPv4 self.
+            ("64:ff9b::127.0.0.1".parse().unwrap(), "loopback"),
+            ("64:ff9b::10.0.0.9".parse().unwrap(), "private (RFC 1918)"),
+            ("64:ff9b::169.254.169.254".parse().unwrap(), "link-local"),
         ];
         for (ip, class) in refused {
             assert_eq!(refused_class(ip), Some(class), "{ip}");
@@ -531,6 +590,18 @@ mod tests {
             refused_class("::ffff:10.0.0.9".parse().unwrap()),
             Some("private (RFC 1918)")
         );
+        // Just outside the ranges: 100.63.x and 100.128.x are not the
+        // carrier-grade NAT block; an embedding of a public address is a
+        // genuine (if deprecated) destination and passes.
+        for ip in [
+            "100.63.255.255",
+            "100.128.0.1",
+            "::8.8.8.8",
+            "64:ff9b::8.8.8.8",
+            "64:ff9b::203.0.113.7",
+        ] {
+            assert_eq!(refused_class(ip.parse().unwrap()), None, "{ip}");
+        }
         // Public addresses pass.
         for ip in ["8.8.8.8", "203.0.113.7", "2606:4700::6810:84e5"] {
             assert_eq!(refused_class(ip.parse().unwrap()), None, "{ip}");
@@ -576,6 +647,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_this_network_address_is_refused() {
+        let resolver = seam(&[("zeros.test", vec!["0.1.2.3".parse().unwrap()])]);
+        let state = default_state(resolver);
+        let error = fetch_http(&state, "http://zeros.test/doc.md")
+            .await
+            .expect_err("this-network");
+        assert_eq!(error.code, "source_address_refused");
+        assert!(error.message.contains("this-network"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_carrier_grade_nat_address_is_refused() {
+        let resolver = seam(&[("cgnat.test", vec!["100.64.1.9".parse().unwrap()])]);
+        let state = default_state(resolver);
+        let error = fetch_http(&state, "http://cgnat.test/doc.md")
+            .await
+            .expect_err("carrier-grade NAT");
+        assert_eq!(error.code, "source_address_refused");
+        assert!(error.message.contains("carrier-grade NAT"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn an_ipv4_compatible_embedding_of_a_refused_class_is_refused() {
+        let state = default_state(default_resolver());
+        let error = fetch_http(&state, "http://[::127.0.0.1]:9/embed.md")
+            .await
+            .expect_err("compatible embedding");
+        assert_eq!(error.code, "source_address_refused");
+        assert!(error.message.contains("loopback"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_nat64_embedding_of_a_refused_class_is_refused() {
+        let state = default_state(default_resolver());
+        let error = fetch_http(&state, "http://[64:ff9b::127.0.0.1]:9/embed.md")
+            .await
+            .expect_err("NAT64 embedding");
+        assert_eq!(error.code, "source_address_refused");
+        assert!(error.message.contains("loopback"), "{error}");
+    }
+
+    #[tokio::test]
     async fn the_private_setting_allows_the_refused_classes_but_never_multicast() {
         let settings = Settings {
             allow_private_addresses: true,
@@ -602,6 +715,45 @@ mod tests {
             .await
             .expect_err("multicast");
         assert_eq!(error.code, "source_address_refused", "{error}");
+    }
+
+    /// The recorded choice for the follow-up's classes: `allow_private_addresses`
+    /// turns on the private classes as a whole and nothing else. The whole
+    /// this-network block and the carrier-grade NAT shared range stay refused
+    /// even with the setting on; the embeddings take their embedded literal's
+    /// class, so an embedded private literal behaves like the plain or
+    /// IPv4-mapped form of the same literal.
+    #[tokio::test]
+    async fn the_private_setting_still_refuses_this_network_and_carrier_grade_nat() {
+        let settings = Settings {
+            allow_private_addresses: true,
+            ..Settings::default()
+        };
+        let resolver = seam(&[
+            ("zeros.test", vec!["0.1.2.3".parse().unwrap()]),
+            ("cgnat.test", vec!["100.64.1.9".parse().unwrap()]),
+            ("embedded.test", vec!["::10.0.0.9".parse().unwrap()]),
+            ("nat64.test", vec!["64:ff9b::10.0.0.9".parse().unwrap()]),
+        ]);
+        let state = state_with(settings, resolver);
+        for (name, class) in [
+            ("zeros.test", "this-network"),
+            ("cgnat.test", "carrier-grade NAT"),
+        ] {
+            let error = fetch_http(&state, &format!("http://{name}/doc.md"))
+                .await
+                .expect_err(class);
+            assert_eq!(error.code, "source_address_refused", "{class}: {error}");
+            assert!(error.message.contains(class), "{error}");
+        }
+        // The embeddings of a private literal pass, exactly like the mapped
+        // form (the guard said yes; the seam has nothing to dial).
+        for name in ["embedded.test", "nat64.test"] {
+            let error = fetch_http(&state, &format!("http://{name}/doc.md"))
+                .await
+                .expect_err("the seam resolves to nothing to dial");
+            assert_eq!(error.code, "upstream_fetch_failed", "{error}");
+        }
     }
 
     #[tokio::test]

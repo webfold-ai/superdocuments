@@ -102,7 +102,7 @@ pub fn capabilities(state: &AppState) -> Value {
             "error_code": if chunker_wired { Value::Null } else { json!("chunker_not_wired") },
             "token_limit_default": settings.chunk_token_limit,
             "heading_context_default": settings.chunk_heading_context,
-            "follow_up": "the library chunker lands with Orca item 369; the binding is the one-file commit after its merge",
+            "binding": "the library's heading-aware chunker (Orca item 369) over the Markdown projection; a build without the docling feature keeps the 501 stub",
         },
         "source_kinds": source_kinds(),
         "input_formats": INPUT_FORMATS,
@@ -125,7 +125,7 @@ pub fn capabilities(state: &AppState) -> Value {
         "http_source": {
             "allow_private_addresses": settings.allow_private_addresses,
             "max_redirect_hops": settings.max_redirect_hops,
-            "note": "http(s) only; the host is resolved and loopback, private (RFC 1918), link-local, unspecified and multicast addresses, and their IPv6 forms, are refused on every hop - including redirect targets - unless allow_private_addresses is set",
+            "note": "http(s) only; the host is resolved and loopback, private (RFC 1918), link-local, unspecified, the whole this-network block, multicast and carrier-grade NAT addresses, and the IPv6 forms (unique-local, link-local, and the IPv4-mapped, IPv4-compatible and NAT64 embeddings classified as their embedded IPv4 address), are refused on every hop - including redirect targets - unless allow_private_addresses is set, which never allows this-network or carrier-grade NAT",
         },
         "auth": {
             "scheme": "X-Api-Key",
@@ -142,7 +142,7 @@ pub fn capabilities(state: &AppState) -> Value {
 
 fn source_kinds() -> Vec<Value> {
     let mut kinds = vec![
-        json!({ "kind": "http", "wired": true, "note": "fetches an http(s) URL bounded by max_source_bytes and fetch_timeout_secs, with an address-class guard on every hop (loopback, private, link-local, unspecified and multicast refused unless allow_private_addresses is set)" }),
+        json!({ "kind": "http", "wired": true, "note": "fetches an http(s) URL bounded by max_source_bytes and fetch_timeout_secs, with an address-class guard on every hop (loopback, private, link-local, unspecified, this-network, multicast and carrier-grade NAT refused unless allow_private_addresses is set)" }),
         json!({ "kind": "file", "wired": true, "note": "reads a relative path under an allowed_file_roots entry; `..`, absolute paths and symlinks outside a root are refused" }),
     ];
     for kind in FOLLOW_UP_SOURCE_KINDS {
@@ -161,6 +161,5 @@ fn follow_ups() -> Vec<Value> {
     vec![
         json!({ "what": "s3, gcs, azure_blob and google_drive sources", "why": "not in this slice" }),
         json!({ "what": "a Redis-backed job store", "why": "docling's scaling shape; this slice is one process" }),
-        json!({ "what": "the library chunker binding", "why": "lands with Orca item 369" }),
     ]
 }
