@@ -601,7 +601,7 @@ WebVTT subtitle and transcript files (`.vtt`, `.webvtt`) are read into cues and 
 - Inline markup is not interpreted: `<v Roger>` and `<c.class>` stay in the text.
 - Timestamps are checked for shape, not range: `00:99:99.999` is accepted as written.
 - A header-only file is an empty transcript, not an error; a file without the header is an error.
-- The output has no cue identifiers and no settings; they are available in the structured `Cue`.
+- The Markdown output has no cue identifiers and no settings; they are available in the structured `Cue`, and the typed document carries the settings on the cue's track source.
 
 ## iCalendar
 
@@ -703,7 +703,7 @@ Source: <https://docling.org/formats/>, "Docling Supported Formats: 38 Inputs, 1
 | `html_split_page` | `DoclingDocument::export_to_html_split_page` | done | One HTML document per page; the image half is a composition point (`PageImageSource`) for the page rasteriser (item 350-S). |
 | `text` | `DoclingDocument::export_to_text` | done | Reading order, with list markers and table rows as text. |
 | `doctags` | `DoclingDocument::export_to_doctags` | done | The Doctags linear form. |
-| `vtt` | `DoclingDocument::export_to_vtt` | done | Cues from timed track sources; a document with no time structure yields no cues. |
+| `vtt` | `DoclingDocument::export_to_vtt` | done | Cues from timed track sources, with each cue's settings list written back onto its timing line; a document with no time structure yields no cues. |
 | `doclang` | - | not-us | The DocLang standard is item 368's row. |
 | `dclx` | - | not-us | The DocLang archive is item 368's row. |
 | `chunks` | `docling::chunk` | done | Heading-aware, token-limited chunks as JSON. |
@@ -718,7 +718,7 @@ Every render either round-trips through the matching reader in a test, or its lo
 | YAML | round-trips | The unit tests in `src/docling/render.rs` re-read the YAML with a test-only subset parser and compare it with `export_to_dict`: the same JSON value. Nothing is lost relative to JSON, because it is the same value (the emitter is purpose-built rather than `serde_yaml`, which is deprecated and would churn the lock for one render). |
 | html_split_page | lossy | The test (`tests/docling_render.rs`, `html_split_page_puts_each_page_image_beside_its_html`) checks that each page's HTML carries that page's text and that a page-image source's bytes become a data URI; it does not re-read the HTML. Lost: page geometry beyond the page number, page images (the composition point), furniture, table spans and column widths (a span becomes empty cells), and any inline formatting the typed document does not carry. |
 | text | lossy | Text is preserved in reading order with list markers and ` \| ` between table cells (`text_render_keeps_reading_order_and_structure`). Lost: heading levels, list nesting beyond indentation, table cell spans, links and emphasis (already plain in the typed document), and page markers. |
-| WebVTT | round-trips (cues) | A WebVTT input parsed to cues, exported and re-parsed gives the same cues (`webvtt_round_trips_through_the_reader`). Lost: cue settings and NOTE/STYLE/REGION blocks, and a `--`+`>` inside cue text is written with a zero-width space so the file stays parseable. A document with no timed source has no cues (`WEBVTT` alone), because WebVTT has no place for untimed text (`webvtt_of_a_document_without_times_has_no_cues`). |
+| WebVTT | round-trips (cues and settings) | A WebVTT input parsed to cues, exported and re-parsed gives the same cues with the same settings, in the same order (`webvtt_cue_settings_round_trip`); a file without settings renders exactly as before (`webvtt_without_settings_renders_exactly_as_before`). The typed document carries every cue setting (vertical, line, position, size, align, region and any other name/value pair the grammar allows) as an ordered name/value list on the cue's track source, because the DoclingDocument contract has no field for it. Still lost: NOTE/STYLE/REGION blocks (so a `region:` setting survives but the region it names does not), and a `--`+`>` inside cue text is written with a zero-width space so the file stays parseable. A document with no timed source has no cues (`WEBVTT` alone), because WebVTT has no place for untimed text (`webvtt_of_a_document_without_times_has_no_cues`). |
 | LaTeX | lossy | Text round-trips through the LaTeX reader (`latex_round_trips_through_the_latex_parser`). Lost: inline emphasis and link targets, image bytes, page geometry, table cell spans and the column specification, and a code block containing `\end{verbatim}` cannot be represented. |
 | chunks | loss-free on text | Concatenating the chunks reproduces the document's text content (`concatenating_chunks_reproduces_the_text_content`). Headings are carried in `meta.headings` and table structure is flattened to text; with no chunk reader the check is that nothing is lost, rather than a round trip. |
 

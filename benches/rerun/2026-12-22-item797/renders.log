@@ -1,0 +1,253 @@
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded env_filter v2.1.0
+  Downloaded env_logger v0.11.13
+  Downloaded ecb v0.2.1
+  Downloaded jiff-core v1.1.1
+  Downloaded cfb v0.14.0
+  Downloaded weezl v0.2.1
+  Downloaded rangemap v1.9.0
+  Downloaded lopdf v0.45.0
+  Downloaded jiff v1.1.1
+  Downloaded pdf-inspector v1.27.2
+   Compiling typenum v1.20.1
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling unicode-ident v1.0.27
+   Compiling memchr v2.8.4
+   Compiling rustversion v1.0.23
+   Compiling libc v0.2.191
+   Compiling crc32fast v1.5.6
+   Compiling getrandom v0.4.4
+   Compiling rand_core v0.10.1
+   Compiling crossbeam-utils v0.8.23
+   Compiling log v0.4.35
+   Compiling simd-adler32 v0.3.10
+   Compiling cpufeatures v0.3.2
+   Compiling scopeguard v1.2.0
+   Compiling encoding_rs v0.8.44
+   Compiling crossbeam-epoch v0.9.21
+   Compiling core_detect v1.0.0
+   Compiling multiversion_no_op v1.0.0
+   Compiling serde_core v1.0.230
+   Compiling adler2 v2.0.1
+   Compiling syn v3.0.10
+   Compiling simdutf8 v0.1.5
+   Compiling miniz_oxide v0.9.1
+   Compiling hybrid-array v0.4.16
+   Compiling crossbeam-deque v0.8.8
+   Compiling version_check v0.9.5
+   Compiling zlib-rs v0.6.9
+   Compiling hashbrown v0.17.2
+   Compiling crypto-common v0.2.2
+   Compiling block-padding v0.4.2
+   Compiling inout v0.2.6
+   Compiling autocfg v1.5.2
+   Compiling equivalent v1.0.3
+   Compiling num-traits v0.2.19
+   Compiling indexmap v2.15.0
+   Compiling block-buffer v0.12.2
+   Compiling generic-array v0.14.7
+   Compiling cipher v0.5.2
+   Compiling syn v2.0.119
+   Compiling constant_time_eq v0.6.2
+   Compiling aho-corasick v1.1.5
+   Compiling const-oid v0.10.3
+   Compiling itoa v1.0.19
+   Compiling rayon-core v1.13.0
+   Compiling regex-syntax v0.8.12
+   Compiling digest v0.11.3
+   Compiling alloc-no-stdlib v2.0.4
+   Compiling thiserror v2.0.21
+   Compiling utf8parse v0.2.2
+   Compiling tinyvec v1.13.3
+   Compiling bumpalo v3.20.4
+   Compiling flate2 v1.1.11
+   Compiling unicode-normalization v0.1.26
+   Compiling zopfli v0.8.4
+   Compiling anstyle-parse v1.0.1
+   Compiling alloc-stdlib v0.2.4
+   Compiling regex-automata v0.4.19
+   Compiling thiserror-impl v2.0.21
+   Compiling chacha20 v0.10.2
+   Compiling serde v1.0.230
+   Compiling zmij v1.0.23
+   Compiling anstyle-query v1.1.6
+   Compiling jiff-core v1.1.1
+   Compiling either v1.19.0
+   Compiling unicode-bidi v0.3.18
+   Compiling cpubits v0.1.1
+   Compiling unicode-properties v0.1.5
+   Compiling iana-time-zone v0.1.65
+   Compiling colorchoice v1.0.6
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling typed-path v0.13.0
+   Compiling anstyle v1.0.15
+   Compiling zeroize_derive v1.5.0
+   Compiling jiff v1.1.1
+   Compiling anstream v1.0.1
+   Compiling chrono v0.4.46
+   Compiling zeroize v1.9.2
+   Compiling stringprep v0.1.5
+   Compiling aes v0.9.4
+   Compiling regex v1.13.2
+   Compiling zip v9.9.0
+   Compiling env_filter v2.1.0
+   Compiling rayon v1.12.0
+   Compiling rand v0.10.5
+   Compiling brotli-decompressor v5.0.3
+   Compiling sha2 v0.11.3
+   Compiling md-5 v0.11.0
+   Compiling serde_derive v1.0.230
+   Compiling ecb v0.2.1
+   Compiling cbc v0.2.1
+   Compiling apeiron v0.2.0 (https://github.com/webfold-ai/apeiron?tag=v0.2.0#e98d525f)
+   Compiling include_dir_macros v0.7.4
+   Compiling nom v8.0.0
+   Compiling weezl v0.2.1
+   Compiling debug_unsafe v0.1.4
+   Compiling bitflags v2.13.2
+   Compiling serde_json v1.0.157
+   Compiling rangemap v1.9.0
+   Compiling atoi_simd v0.18.1
+   Compiling include_dir v0.7.4
+   Compiling env_logger v0.11.13
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling quick-xml v0.42.0
+   Compiling codepage v0.1.3
+   Compiling csv-core v0.1.13
+   Compiling uuid v1.29.3
+   Compiling once_cell v1.21.4
+   Compiling ryu v1.0.23
+   Compiling fnv v1.0.7
+   Compiling web-time v1.1.0
+   Compiling byteorder v1.5.1
+   Compiling fast-float2 v0.2.4
+   Compiling ttf-parser v0.25.1
+   Compiling cfb v0.14.0
+   Compiling lopdf v0.45.0
+   Compiling csv v1.4.0
+   Compiling digest v0.10.7
+   Compiling quick-xml v0.41.0
+   Compiling cpufeatures v0.2.17
+   Compiling sha2 v0.10.9
+   Compiling apeiron v0.1.0 (https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c#1c3d4a1d)
+   Compiling wirefold v0.2.1 (https://github.com/webfold-ai/wirefold?tag=v0.2.1#2e453229)
+   Compiling sheetfold v0.36.1 (/home/ctown-admin/factory/item797-render/sheetfold)
+   Compiling superdocuments v0.10.1 (/home/ctown-admin/factory/item797-render)
+   Compiling pdf-inspector v1.27.2
+   Compiling anydoc v0.2.5 (https://github.com/firecrawl/anydoc?rev=6feb6c2aedd69b97fa8af112ffeb187dcf79986e#6feb6c2a)
+   Compiling superdocuments-conversion-bench v0.1.0 (/home/ctown-admin/factory/item797-render/benches/conversion)
+    Finished `release` profile [optimized] target(s) in 2m 39s
+     Running `target/release/renders --fixtures ../../tests/fixtures --out ../../benches/rerun/2026-12-22-item797/renders.json --manifest ../../benches/rerun/2026-12-22-item797/renders-fixtures-sha256.txt --warmup 1 --samples 5 --iterations 5`
+README.md: markdown 0.5 us; yaml 39.2; html_split_page 4.3; text 1.5; vtt 0.2; latex 2.7; chunks 13.9; typed 26.1; tokens 236 vs words 98 vs chars 796
+au-register/README.md: markdown 1.1 us; yaml 53.5; html_split_page 11.2; text 1.3; vtt 0.2; latex 4.9; chunks 17.3; typed 33.4; tokens 775 vs words 229 vs chars 2294
+au-register/census-amendment-ordinance-1981-p1.pdf: markdown 1937.1 us; yaml 9.9; html_split_page 1.0; text 0.4; vtt 0.1; latex 1.2; chunks 1.5; typed 3029.1; tokens 23 vs words 7 vs chars 72
+au-register/census-regulations-1909-05-26.doc: markdown 162.7 us; yaml 54.7; html_split_page 7.1; text 2.2; vtt 0.4; latex 5.2; chunks 28.4; typed 258.9; tokens 441 vs words 243 vs chars 1547
+bibtex/basic.bib: markdown 15.5 us; yaml 18.0; html_split_page 2.7; text 1.2; vtt 0.1; latex 2.4; chunks 6.3; typed 41.9; tokens 146 vs words 66 vs chars 449
+bibtex/crossref-biblatex.bib: markdown 26.3 us; yaml 21.6; html_split_page 3.4; text 1.4; vtt 0.2; latex 3.1; chunks 8.9; typed 50.0; tokens 203 vs words 73 vs chars 593
+bibtex/malformed.bib: markdown 10.7 us; yaml 30.2; html_split_page 3.2; text 2.1; vtt 0.2; latex 4.3; chunks 8.2; typed 46.4; tokens 83 vs words 36 vs chars 238
+bibtex/names-and-pages.bib: markdown 13.9 us; yaml 10.4; html_split_page 1.4; text 0.3; vtt 0.0; latex 0.8; chunks 1.6; typed 22.9; tokens 97 vs words 48 vs chars 229
+bibtex/strings-accents.bib: markdown 22.7 us; yaml 17.4; html_split_page 2.5; text 0.9; vtt 0.1; latex 2.1; chunks 6.0; typed 48.5; tokens 161 vs words 70 vs chars 448
+borderless-table.pdf: markdown 84.7 us; yaml 21.0; html_split_page 4.3; text 1.3; vtt 0.2; latex 2.0; chunks 7.8; typed 94.8; tokens 159 vs words 30 vs chars 342
+latex/accents.tex: markdown 11.1 us; yaml 23.3; html_split_page 3.2; text 0.6; vtt 0.1; latex 1.5; chunks 5.3; typed 14.7; tokens 79 vs words 37 vs chars 214
+latex/article-basic.tex: markdown 14.4 us; yaml 32.5; html_split_page 3.6; text 1.5; vtt 0.3; latex 2.6; chunks 9.4; typed 35.6; tokens 109 vs words 50 vs chars 333
+latex/booktabs.tex: markdown 17.7 us; yaml 48.4; html_split_page 5.3; text 2.5; vtt 0.1; latex 3.5; chunks 4.4; typed 50.6; tokens 97 vs words 53 vs chars 228
+latex/citations.tex: markdown 8.6 us; yaml 17.2; html_split_page 2.1; text 0.8; vtt 0.2; latex 1.6; chunks 3.8; typed 18.4; tokens 91 vs words 37 vs chars 265
+latex/figures.tex: markdown 25.4 us; yaml 27.3; html_split_page 3.9; text 1.4; vtt 0.3; latex 2.5; chunks 8.3; typed 45.9; tokens 125 vs words 43 vs chars 338
+latex/fragment.tex: markdown 4.2 us; yaml 29.8; html_split_page 2.0; text 0.9; vtt 0.2; latex 1.3; chunks 3.7; typed 20.1; tokens 30 vs words 16 vs chars 98
+latex/inputs/sec-intro.tex: markdown 1.8 us; yaml 8.8; html_split_page 0.9; text 0.3; vtt 0.1; latex 0.6; chunks 1.4; typed 4.9; tokens 15 vs words 9 vs chars 52
+latex/lists.tex: markdown 7.8 us; yaml 32.9; html_split_page 3.8; text 1.9; vtt 0.3; latex 2.5; chunks 7.9; typed 29.9; tokens 55 vs words 30 vs chars 166
+latex/macros.tex: markdown 16.6 us; yaml 18.5; html_split_page 2.5; text 0.9; vtt 0.2; latex 1.9; chunks 7.4; typed 36.6; tokens 122 vs words 42 vs chars 289
+latex/main-with-input.tex: markdown 2.0 us; yaml 10.7; html_split_page 0.9; text 0.4; vtt 0.1; latex 0.5; chunks 1.3; typed 9.5; tokens 13 vs words 7 vs chars 40
+latex/math.tex: markdown 13.2 us; yaml 42.5; html_split_page 7.9; text 3.9; vtt 0.7; latex 6.5; chunks 25.1; typed 53.3; tokens 186 vs words 66 vs chars 380
+latex/paper-short.bib: markdown 16.6 us; yaml 11.4; html_split_page 1.6; text 0.5; vtt 0.1; latex 1.9; chunks 2.6; typed 30.5; tokens 105 vs words 37 vs chars 316
+latex/paper-short.converted.md: markdown 1.0 us; yaml 94.5; html_split_page 12.3; text 5.6; vtt 0.6; latex 10.7; chunks 35.4; typed 79.1; tokens 548 vs words 193 vs chars 1415
+latex/paper-short.tex: markdown 91.9 us; yaml 72.9; html_split_page 12.8; text 4.7; vtt 0.5; latex 8.7; chunks 30.1; typed 188.9; tokens 440 vs words 155 vs chars 1085
+latex/pictures.tex: markdown 23.4 us; yaml 57.6; html_split_page 9.6; text 2.9; vtt 0.6; latex 4.4; chunks 30.5; typed 65.0; tokens 374 vs words 113 vs chars 911
+latex/project/main.tex: markdown 4.9 us; yaml 4.6; html_split_page 0.2; text 0.0; vtt 0.0; latex 0.0; chunks 0.0; typed 7.5; tokens 0 vs words 0 vs chars 0
+latex/project/refs.bib: markdown 9.6 us; yaml 13.0; html_split_page 1.7; text 0.7; vtt 0.1; latex 1.4; chunks 3.0; typed 20.7; tokens 91 vs words 42 vs chars 287
+latex/project/sections/deep/detail.tex: markdown 1.6 us; yaml 6.9; html_split_page 0.7; text 0.2; vtt 0.0; latex 0.4; chunks 0.6; typed 3.8; tokens 22 vs words 13 vs chars 72
+latex/project/sections/intro.tex: markdown 3.1 us; yaml 9.0; html_split_page 1.1; text 0.3; vtt 0.1; latex 0.7; chunks 1.9; typed 6.8; tokens 37 vs words 11 vs chars 110
+latex/project/sections/method.tex: markdown 2.3 us; yaml 9.1; html_split_page 1.0; text 0.3; vtt 0.1; latex 1.4; chunks 2.6; typed 6.4; tokens 29 vs words 10 vs chars 67
+latex/project-bbl/paper.tex: markdown 2.6 us; yaml 8.7; html_split_page 0.9; text 0.3; vtt 0.1; latex 0.6; chunks 1.4; typed 5.9; tokens 21 vs words 6 vs chars 61
+latex/quotes-minipage.tex: markdown 4.9 us; yaml 15.7; html_split_page 1.8; text 0.7; vtt 0.1; latex 1.0; chunks 3.1; typed 14.9; tokens 29 vs words 15 vs chars 100
+latex/realistic-article.tex: markdown 59.6 us; yaml 65.1; html_split_page 15.9; text 7.2; vtt 0.7; latex 10.3; chunks 18.5; typed 129.5; tokens 470 vs words 168 vs chars 1158
+latex/references.tex: markdown 53.1 us; yaml 61.0; html_split_page 7.6; text 3.9; vtt 0.6; latex 6.0; chunks 28.5; typed 130.5; tokens 308 vs words 119 vs chars 717
+latex/sections-numbering.tex: markdown 14.1 us; yaml 24.6; html_split_page 3.0; text 1.3; vtt 0.3; latex 2.3; chunks 8.0; typed 25.3; tokens 51 vs words 24 vs chars 148
+latex/starred.tex: markdown 34.4 us; yaml 34.9; html_split_page 5.0; text 2.2; vtt 0.3; latex 5.0; chunks 14.2; typed 61.0; tokens 172 vs words 71 vs chars 404
+latex/tables.tex: markdown 11.6 us; yaml 33.3; html_split_page 3.7; text 1.9; vtt 0.1; latex 2.7; chunks 4.9; typed 26.7; tokens 63 vs words 35 vs chars 168
+latex/theorem-proof.tex: markdown 13.4 us; yaml 20.2; html_split_page 4.4; text 1.6; vtt 0.3; latex 3.6; chunks 6.8; typed 27.1; tokens 121 vs words 45 vs chars 292
+latex/unknown-and-malformed.tex: markdown 5.5 us; yaml 15.0; html_split_page 2.9; text 1.3; vtt 0.2; latex 2.2; chunks 3.6; typed 24.2; tokens 43 vs words 24 vs chars 150
+latex/verbatim.tex: markdown 6.4 us; yaml 15.9; html_split_page 2.0; text 0.7; vtt 0.1; latex 1.0; chunks 3.3; typed 16.9; tokens 43 vs words 25 vs chars 124
+mixed-native-and-scanned.pdf: markdown 279.2 us; yaml 16.8; html_split_page 1.5; text 0.5; vtt 0.1; latex 1.0; chunks 3.2; typed 332.3; tokens 62 vs words 31 vs chars 203
+office/basic.docx: markdown 1110.6 us; yaml 31.8; html_split_page 3.7; text 2.0; vtt 0.2; latex 2.7; chunks 6.6; typed 1205.1; tokens 60 vs words 40 vs chars 195
+office/basic.odp: markdown 217.3 us; yaml 28.3; html_split_page 3.2; text 1.7; vtt 0.2; latex 2.2; chunks 5.6; typed 321.9; tokens 41 vs words 24 vs chars 111
+office/basic.ods: markdown 870.5 us; yaml 35.0; html_split_page 7.4; text 2.0; vtt 0.1; latex 2.9; chunks 3.9; typed 914.4; tokens 54 vs words 32 vs chars 131
+office/basic.odt: markdown 600.8 us; yaml 37.1; html_split_page 4.4; text 2.3; vtt 0.3; latex 3.1; chunks 8.2; typed 714.0; tokens 71 vs words 45 vs chars 222
+office/basic.pptx: markdown 236.7 us; yaml 26.4; html_split_page 3.0; text 1.5; vtt 0.2; latex 2.1; chunks 5.3; typed 385.5; tokens 41 vs words 24 vs chars 111
+office/basic.xlsx: markdown 64.0 us; yaml 31.9; html_split_page 3.9; text 2.0; vtt 0.1; latex 2.7; chunks 3.9; typed 103.1; tokens 54 vs words 32 vs chars 131
+office/chart.pptx: markdown 157.1 us; yaml 21.5; html_split_page 2.4; text 1.1; vtt 0.1; latex 1.6; chunks 3.0; typed 286.9; tokens 29 vs words 19 vs chars 90
+office/epub-percent-href.epub: markdown 27.2 us; yaml 13.3; html_split_page 1.5; text 0.6; vtt 0.1; latex 0.9; chunks 3.0; typed 39.0; tokens 14 vs words 8 vs chars 54
+office/inherited-bullets.pptx: markdown 228.4 us; yaml 45.7; html_split_page 3.8; text 2.5; vtt 0.3; latex 3.0; chunks 8.5; typed 342.9; tokens 47 vs words 26 vs chars 163
+office/lo-slides.odp: markdown 157.9 us; yaml 36.0; html_split_page 3.9; text 2.4; vtt 0.3; latex 2.9; chunks 8.5; typed 263.5; tokens 47 vs words 26 vs chars 163
+office/lo.pptx: markdown 311.0 us; yaml 26.4; html_split_page 3.0; text 1.5; vtt 0.2; latex 2.1; chunks 6.2; typed 492.9; tokens 41 vs words 24 vs chars 111
+office/lo.xlsx: markdown 82.0 us; yaml 31.8; html_split_page 3.9; text 2.0; vtt 0.1; latex 2.7; chunks 3.9; typed 125.3; tokens 54 vs words 32 vs chars 131
+office/odp-bullets-notes.odp: markdown 17.7 us; yaml 29.2; html_split_page 3.9; text 1.7; vtt 0.3; latex 2.3; chunks 6.2; typed 44.7; tokens 51 vs words 26 vs chars 169
+office/odt-span-space.odt: markdown 10.2 us; yaml 10.6; html_split_page 1.2; text 0.4; vtt 0.1; latex 0.7; chunks 1.4; typed 21.8; tokens 19 vs words 12 vs chars 67
+office/rich.docx: markdown 122.4 us; yaml 31.3; html_split_page 3.6; text 1.8; vtt 0.2; latex 2.5; chunks 5.8; typed 217.9; tokens 50 vs words 29 vs chars 147
+office/rich.rtf: markdown 28.8 us; yaml 31.4; html_split_page 3.5; text 1.9; vtt 0.2; latex 2.5; chunks 5.9; typed 73.7; tokens 50 vs words 29 vs chars 147
+office/smartart-org-chart.pptx: markdown 205.3 us; yaml 22.3; html_split_page 2.4; text 1.4; vtt 0.2; latex 1.6; chunks 4.1; typed 308.4; tokens 15 vs words 8 vs chars 56
+office/two-column.pptx: markdown 138.4 us; yaml 17.4; html_split_page 2.1; text 1.0; vtt 0.2; latex 1.3; chunks 3.9; typed 247.7; tokens 34 vs words 21 vs chars 113
+pdf-images/images-mixed.pdf: markdown 59.7 us; yaml 17.1; html_split_page 2.1; text 0.9; vtt 0.2; latex 1.3; chunks 4.2; typed 81.3; tokens 54 vs words 6 vs chars 94
+pdf-images/inherited-predictor.pdf: markdown 12.7 us; yaml 4.7; html_split_page 0.2; text 0.0; vtt 0.0; latex 0.0; chunks 0.0; typed 18.5; tokens 0 vs words 0 vs chars 0
+regression/AGREEMENT.md: markdown 3.8 us; yaml 270.5; html_split_page 47.4; text 19.8; vtt 0.6; latex 47.5; chunks 179.6; typed 227.3; tokens 2475 vs words 989 vs chars 7923
+regression/README.md: markdown 0.6 us; yaml 37.9; html_split_page 6.6; text 2.8; vtt 0.1; latex 5.0; chunks 10.4; typed 31.4; tokens 322 vs words 108 vs chars 1026
+regression/doc.pdf: markdown 271.1 us; yaml 18.1; html_split_page 2.5; text 0.8; vtt 0.1; latex 2.0; chunks 6.4; typed 324.7; tokens 118 vs words 67 vs chars 389
+regression/paper-html2pdf.pdf: markdown 9565.8 us; yaml 2084.1; html_split_page 390.7; text 120.8; vtt 22.9; latex 378.6; chunks 2929.4; typed 11844.2; tokens 13744 vs words 5821 vs chars 40389
+regression/paper-syndesi.pdf: markdown 10519.7 us; yaml 1264.3; html_split_page 248.9; text 83.8; vtt 16.9; latex 239.5; chunks 2580.5; typed 10823.4; tokens 15686 vs words 7144 vs chars 50116
+regression/research-agent-loop.pdf: markdown 605.0 us; yaml 62.3; html_split_page 9.3; text 3.8; vtt 1.1; latex 12.3; chunks 46.3; typed 636.2; tokens 356 vs words 181 vs chars 1152
+regression/smoke.pdf: markdown 62.5 us; yaml 14.5; html_split_page 1.5; text 0.5; vtt 0.1; latex 0.9; chunks 2.7; typed 59.9; tokens 47 vs words 23 vs chars 155
+regression/webfold-benchmarks.pdf: markdown 562.8 us; yaml 123.9; html_split_page 16.5; text 7.4; vtt 1.3; latex 13.7; chunks 124.9; typed 763.3; tokens 446 vs words 212 vs chars 1308
+reportlab-ascii85.pdf: markdown 66.9 us; yaml 21.7; html_split_page 2.9; text 1.0; vtt 0.2; latex 1.8; chunks 6.7; typed 81.0; tokens 125 vs words 26 vs chars 280
+reportlab-invoice.pdf: markdown 45.9 us; yaml 14.8; html_split_page 2.0; text 0.5; vtt 0.1; latex 0.9; chunks 2.5; typed 57.0; tokens 46 vs words 21 vs chars 145
+rotated-15deg.pdf: markdown 43.4 us; yaml 14.4; html_split_page 1.2; text 0.4; vtt 0.1; latex 0.7; chunks 1.9; typed 44.2; tokens 38 vs words 22 vs chars 146
+rtf/cp1251-cyrillic.rtf: markdown 3.6 us; yaml 10.1; html_split_page 0.9; text 0.3; vtt 0.1; latex 0.4; chunks 2.2; typed 7.0; tokens 8 vs words 4 vs chars 28
+rtf/cp1253-greek.rtf: markdown 1.6 us; yaml 9.0; html_split_page 0.6; text 0.2; vtt 0.0; latex 0.2; chunks 0.7; typed 3.7; tokens 2 vs words 1 vs chars 5
+rtf/cp1255-hebrew.rtf: markdown 1.5 us; yaml 8.6; html_split_page 0.6; text 0.2; vtt 0.0; latex 0.2; chunks 0.7; typed 3.9; tokens 1 vs words 1 vs chars 4
+rtf/cp932-japanese.rtf: markdown 2.8 us; yaml 14.4; html_split_page 1.7; text 0.3; vtt 0.1; latex 0.4; chunks 0.9; typed 8.8; tokens 12 vs words 3 vs chars 21
+rtf/cp936-chinese.rtf: markdown 2.6 us; yaml 8.5; html_split_page 0.6; text 0.2; vtt 0.0; latex 0.2; chunks 0.8; typed 6.1; tokens 2 vs words 1 vs chars 2
+rtf/headings-large-bold.rtf: markdown 7.3 us; yaml 21.9; html_split_page 6.1; text 1.1; vtt 0.2; latex 2.0; chunks 8.7; typed 25.4; tokens 99 vs words 63 vs chars 364
+rtf/hyperlinks.rtf: markdown 7.6 us; yaml 16.9; html_split_page 1.6; text 0.6; vtt 0.2; latex 0.8; chunks 2.8; typed 17.8; tokens 25 vs words 13 vs chars 82
+rtf/libreoffice-export.rtf: markdown 8.7 us; yaml 14.9; html_split_page 1.9; text 0.7; vtt 0.1; latex 1.3; chunks 4.2; typed 22.8; tokens 40 vs words 19 vs chars 133
+rtf/lists.rtf: markdown 4.8 us; yaml 25.8; html_split_page 3.1; text 1.6; vtt 0.3; latex 1.7; chunks 4.5; typed 34.2; tokens 28 vs words 15 vs chars 97
+rtf/mac-roman.rtf: markdown 2.2 us; yaml 11.4; html_split_page 1.0; text 0.2; vtt 0.0; latex 0.5; chunks 1.2; typed 3.7; tokens 8 vs words 5 vs chars 19
+rtf/malformed-bin-overrun.rtf: markdown 1.3 us; yaml 7.8; html_split_page 0.5; text 0.2; vtt 0.0; latex 0.2; chunks 0.4; typed 4.9; tokens 2 vs words 1 vs chars 6
+rtf/malformed-controls.rtf: markdown 2.2 us; yaml 11.4; html_split_page 0.8; text 0.6; vtt 0.1; latex 0.4; chunks 0.8; typed 7.0; tokens 4 vs words 3 vs chars 11
+rtf/malformed-trailing.rtf: markdown 1.5 us; yaml 9.8; html_split_page 1.2; text 0.3; vtt 0.1; latex 0.4; chunks 0.8; typed 2.8; tokens 2 vs words 2 vs chars 9
+rtf/malformed-truncated.rtf: markdown 1.5 us; yaml 11.0; html_split_page 0.5; text 0.2; vtt 0.0; latex 0.3; chunks 0.8; typed 2.4; tokens 1 vs words 1 vs chars 3
+rtf/malformed-unclosed.rtf: markdown 1.1 us; yaml 12.3; html_split_page 0.8; text 0.3; vtt 0.1; latex 0.4; chunks 0.8; typed 4.1; tokens 4 vs words 3 vs chars 16
+rtf/malformed-unknown-codepage.rtf: markdown 2.0 us; yaml 9.0; html_split_page 0.9; text 0.3; vtt 0.1; latex 0.4; chunks 1.5; typed 5.1; tokens 3 vs words 3 vs chars 8
+rtf/nested-groups.rtf: markdown 3.0 us; yaml 8.8; html_split_page 0.6; text 0.2; vtt 0.0; latex 0.2; chunks 0.4; typed 6.3; tokens 2 vs words 2 vs chars 9
+rtf/notes-headers.rtf: markdown 4.0 us; yaml 14.8; html_split_page 1.6; text 0.6; vtt 0.1; latex 1.0; chunks 2.1; typed 11.2; tokens 46 vs words 19 vs chars 119
+rtf/picture-bin.rtf: markdown 2.2 us; yaml 11.6; html_split_page 1.2; text 0.5; vtt 0.1; latex 0.6; chunks 1.3; typed 7.0; tokens 14 vs words 7 vs chars 52
+rtf/tables-nested.rtf: markdown 6.5 us; yaml 9.2; html_split_page 1.4; text 0.3; vtt 0.1; latex 0.9; chunks 2.0; typed 13.6; tokens 149 vs words 15 vs chars 258
+rtf/unicode-surrogates.rtf: markdown 3.2 us; yaml 17.3; html_split_page 2.0; text 0.6; vtt 0.1; latex 1.8; chunks 3.1; typed 12.3; tokens 41 vs words 22 vs chars 117
+rtf/word-basic.rtf: markdown 8.1 us; yaml 21.8; html_split_page 3.3; text 1.0; vtt 0.2; latex 1.9; chunks 7.0; typed 28.4; tokens 74 vs words 43 vs chars 240
+rtf/wordpad-sizes.rtf: markdown 8.5 us; yaml 18.7; html_split_page 2.4; text 1.0; vtt 0.2; latex 1.6; chunks 4.8; typed 25.8; tokens 44 vs words 21 vs chars 149
+scanned-fuzzy.pdf: markdown 532.2 us; yaml 11.9; html_split_page 0.8; text 0.3; vtt 0.1; latex 0.5; chunks 1.5; typed 700.8; tokens 15 vs words 5 vs chars 36
+scanned-text.pdf: markdown 227.0 us; yaml 9.9; html_split_page 0.6; text 0.2; vtt 0.0; latex 0.3; chunks 0.8; typed 344.9; tokens 9 vs words 1 vs chars 14
+two-column.pdf: markdown 105.9 us; yaml 26.6; html_split_page 4.3; text 1.2; vtt 0.2; latex 3.3; chunks 12.5; typed 121.9; tokens 333 vs words 219 vs chars 1073
+xls/README.md: markdown 0.7 us; yaml 39.8; html_split_page 6.7; text 2.5; vtt 0.1; latex 5.4; chunks 10.4; typed 36.5; tokens 488 vs words 178 vs chars 1300
+xls/date_1904.xls: markdown 10.7 us; yaml 16.3; html_split_page 1.9; text 0.9; vtt 0.0; latex 1.2; chunks 1.8; typed 34.9; tokens 23 vs words 10 vs chars 54
+xls/date_1904.xlsx: markdown 62.7 us; yaml 17.0; html_split_page 2.5; text 1.0; vtt 0.0; latex 1.2; chunks 1.8; typed 87.3; tokens 23 vs words 10 vs chars 54
+xls/euses-cs101-bad-dunn-q1.xls: markdown 45.8 us; yaml 121.2; html_split_page 13.8; text 7.9; vtt 0.1; latex 11.2; chunks 11.1; typed 127.2; tokens 250 vs words 133 vs chars 587
+xls/lo-sheets.xls: markdown 16.5 us; yaml 53.0; html_split_page 6.6; text 3.8; vtt 0.1; latex 5.3; chunks 6.7; typed 66.4; tokens 87 vs words 49 vs chars 207
+xls/lo-sheets.xlsx: markdown 99.8 us; yaml 55.3; html_split_page 6.5; text 3.4; vtt 0.1; latex 5.2; chunks 6.8; typed 162.0; tokens 87 vs words 49 vs chars 207
+xls/number-formats.xls: markdown 23.5 us; yaml 39.3; html_split_page 5.6; text 2.9; vtt 0.0; latex 4.1; chunks 4.7; typed 65.9; tokens 108 vs words 52 vs chars 283
+xls/number-formats.xlsx: markdown 95.7 us; yaml 40.1; html_split_page 5.6; text 2.9; vtt 0.0; latex 4.0; chunks 4.6; typed 140.2; tokens 108 vs words 52 vs chars 283
+106 of 106 fixtures measured; median markdown 14.4 us; yaml 21.0; html_split_page 2.7; text 1.0; vtt 0.1; latex 1.9; chunks 4.4; typed 41.9
+token approximation over the measured corpus: 42646 tokens, 18529 whitespace words, 128484 chars (3.01 chars/token)
+wrote ../../benches/rerun/2026-12-22-item797/renders.json

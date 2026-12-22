@@ -516,6 +516,98 @@ impl Visitor for TextVisitor<'_> {
 
 // ── WebVTT ────────────────────────────────────────────────────────────────
 
+/// One WebVTT cue setting: its name and its value, as the timing line wrote
+/// them (`position`, `10%`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct VttCueSetting {
+    pub name: String,
+    pub value: String,
+}
+
+/// A WebVTT cue settings list, in the order it was written.
+///
+/// The WebVTT grammar defines `vertical`, `line`, `position`, `size`, `align`
+/// and `region`, and allows any other name/value pair. Every setting is kept
+/// as an ordered name/value pair, so none is dropped and the render writes the
+/// same list back; the named settings are reachable by accessor. The typed
+/// document carries this beside a cue's text and times, on the cue's track
+/// source (the DoclingDocument contract has no field for it).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct VttCueSettings {
+    settings: Vec<VttCueSetting>,
+}
+
+impl VttCueSettings {
+    /// Parse a cue settings list (`align:start position:10%`).
+    pub fn parse(list: &str) -> Self {
+        VttCueSettings {
+            settings: list
+                .split_whitespace()
+                .filter_map(|token| {
+                    let (name, value) = token.split_once(':')?;
+                    (!name.is_empty() && !value.is_empty()).then(|| VttCueSetting {
+                        name: name.to_string(),
+                        value: value.to_string(),
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.settings.is_empty()
+    }
+
+    /// The settings in the order they were written.
+    pub fn iter(&self) -> impl Iterator<Item = &VttCueSetting> {
+        self.settings.iter()
+    }
+
+    fn value(&self, name: &str) -> Option<&str> {
+        self.settings
+            .iter()
+            .find(|setting| setting.name == name)
+            .map(|setting| setting.value.as_str())
+    }
+
+    pub fn vertical(&self) -> Option<&str> {
+        self.value("vertical")
+    }
+
+    pub fn line(&self) -> Option<&str> {
+        self.value("line")
+    }
+
+    pub fn position(&self) -> Option<&str> {
+        self.value("position")
+    }
+
+    pub fn size(&self) -> Option<&str> {
+        self.value("size")
+    }
+
+    pub fn align(&self) -> Option<&str> {
+        self.value("align")
+    }
+
+    pub fn region(&self) -> Option<&str> {
+        self.value("region")
+    }
+}
+
+impl std::fmt::Display for VttCueSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (index, setting) in self.settings.iter().enumerate() {
+            if index > 0 {
+                f.write_str(" ")?;
+            }
+            write!(f, "{}:{}", setting.name, setting.value)?;
+        }
+        Ok(())
+    }
+}
+
 /// The document as WebVTT.
 ///
 /// A cue is a text item that carries a track source with both times (the
@@ -542,13 +634,27 @@ pub fn vtt_of(doc: &DoclingDocument) -> String {
         if text.trim().is_empty() {
             continue;
         }
+        let settings = source
+            .get("settings")
+            .and_then(|value| serde_json::from_value::<VttCueSettings>(value.clone()).ok())
+            .unwrap_or_default();
         let end = if end > start { end } else { start + 0.001 };
         if let Some(identifier) = source.get("identifier").and_then(Value::as_str) {
             if !identifier.trim().is_empty() {
                 let _ = writeln!(out, "{}", identifier.replace('\n', " "));
             }
         }
-        let _ = writeln!(out, "{} --> {}", vtt_timestamp(start), vtt_timestamp(end));
+        if settings.is_empty() {
+            let _ = writeln!(out, "{} --> {}", vtt_timestamp(start), vtt_timestamp(end));
+        } else {
+            let _ = writeln!(
+                out,
+                "{} --> {} {}",
+                vtt_timestamp(start),
+                vtt_timestamp(end),
+                settings
+            );
+        }
         for line in text.lines() {
             // `-->` inside cue text is not representable in WebVTT: the parser
             // would read it as a timing line. A zero-width space keeps the text
