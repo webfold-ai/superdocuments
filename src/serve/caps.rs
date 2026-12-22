@@ -89,10 +89,11 @@ pub fn capabilities(state: &AppState) -> Value {
         },
         "store": {
             "kind": "in-process",
-            "note": "a bounded map with a TTL and a size cap; a Redis-backed store is a follow-up",
+            "note": "a bounded map with a TTL, a size cap and a stored-results budget; a Redis-backed store is a follow-up",
             "job_ttl_secs": settings.job_ttl_secs,
             "max_jobs_stored": settings.max_jobs_stored,
             "max_concurrent_jobs": settings.max_concurrent_jobs,
+            "max_stored_result_bytes": settings.max_stored_result_bytes,
             "single_use_results": settings.single_use_results,
         },
         "chunker": {
@@ -114,8 +115,17 @@ pub fn capabilities(state: &AppState) -> Value {
             "max_pages": settings.max_pages,
             "max_concurrent_jobs": settings.max_concurrent_jobs,
             "max_source_bytes": settings.max_source_bytes,
+            "max_result_bytes": settings.max_result_bytes,
+            "max_stored_result_bytes": settings.max_stored_result_bytes,
+            "max_batch_requests": settings.max_batch_requests,
             "sync_wait_secs": settings.sync_wait_secs,
             "fetch_timeout_secs": settings.fetch_timeout_secs,
+            "max_redirect_hops": settings.max_redirect_hops,
+        },
+        "http_source": {
+            "allow_private_addresses": settings.allow_private_addresses,
+            "max_redirect_hops": settings.max_redirect_hops,
+            "note": "http(s) only; the host is resolved and loopback, private (RFC 1918), link-local, unspecified and multicast addresses, and their IPv6 forms, are refused on every hop - including redirect targets - unless allow_private_addresses is set",
         },
         "auth": {
             "scheme": "X-Api-Key",
@@ -132,7 +142,7 @@ pub fn capabilities(state: &AppState) -> Value {
 
 fn source_kinds() -> Vec<Value> {
     let mut kinds = vec![
-        json!({ "kind": "http", "wired": true, "note": "fetches an http(s) URL, bounded by max_source_bytes and fetch_timeout_secs" }),
+        json!({ "kind": "http", "wired": true, "note": "fetches an http(s) URL bounded by max_source_bytes and fetch_timeout_secs, with an address-class guard on every hop (loopback, private, link-local, unspecified and multicast refused unless allow_private_addresses is set)" }),
         json!({ "kind": "file", "wired": true, "note": "reads a relative path under an allowed_file_roots entry; `..`, absolute paths and symlinks outside a root are refused" }),
     ];
     for kind in FOLLOW_UP_SOURCE_KINDS {

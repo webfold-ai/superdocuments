@@ -176,7 +176,8 @@
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/NotReady" },
-          "422": { "$ref": "#/components/responses/Unprocessable" }
+          "422": { "$ref": "#/components/responses/Unprocessable" },
+          "507": { "$ref": "#/components/responses/StoreBudget" }
         }
       }
     },
@@ -273,7 +274,7 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "the request is invalid (named code in the body)",
+        "description": "the request or its source is invalid or refused (named code in the body: invalid_request, invalid_source_path, file_source_disabled, source_kind_not_supported, source_address_refused, batch_limit_exceeded)",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "Unauthorized": {
@@ -293,7 +294,7 @@
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "Unprocessable": {
-        "description": "the document was understood but refused: conversion_failed or page_limit_exceeded",
+        "description": "the document was understood but refused: conversion_failed, page_limit_exceeded or result_limit_exceeded (a render over max_result_bytes is refused, never truncated)",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "TooManyJobs": {
@@ -301,7 +302,11 @@
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "Upstream": {
-        "description": "an http source could not be fetched (code upstream_fetch_failed)",
+        "description": "an http source could not be fetched (code upstream_fetch_failed) or exceeded max_redirect_hops (code too_many_redirects)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "StoreBudget": {
+        "description": "the stored-results budget (max_stored_result_bytes) is exhausted and nothing could be evicted (code store_budget_exhausted)",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       }
     },
@@ -332,7 +337,7 @@
             "properties": {
               "code": {
                 "type": "string",
-                "description": "a stable code: unauthorized, invalid_request, invalid_source_path, file_source_disabled, source_read_failed, source_kind_not_supported, upstream_fetch_failed, body_too_large, page_limit_exceeded, conversion_failed, too_many_jobs, task_not_found, task_not_ready, chunker_not_wired, token_limit_invalid, internal_error"
+                "description": "a stable code: unauthorized, invalid_request, invalid_source_path, file_source_disabled, source_read_failed, source_kind_not_supported, source_address_refused, upstream_fetch_failed, too_many_redirects, body_too_large, page_limit_exceeded, conversion_failed, result_limit_exceeded, too_many_jobs, store_budget_exhausted, batch_limit_exceeded, task_not_found, task_not_ready, chunker_not_wired, token_limit_invalid, internal_error"
               },
               "message": { "type": "string" }
             }

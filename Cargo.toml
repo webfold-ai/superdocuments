@@ -30,7 +30,7 @@ images = ["dep:transcode"]
 # The HTTP conversion service and the MCP server (`superdocuments-serve`,
 # `superdocuments-mcp`). Off by default: a library consumer gets no async runtime
 # and no HTTP stack unless it asks for the serve face.
-serve = ["dep:axum", "dep:tokio", "dep:reqwest"]
+serve = ["dep:axum", "dep:tokio", "dep:reqwest", "dep:url"]
 
 [dependencies]
 quick-xml = "0.42"
@@ -53,6 +53,9 @@ serde_json = "1"
 axum = { version = "0.8", features = ["multipart"], optional = true }
 tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "signal"], optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"], optional = true }
+# URL parsing for the `http` source's scheme allow-list and host extraction
+# (the address-class guard). Already in the graph through reqwest; serve-only.
+url = { version = "2", optional = true }
 
 [[bin]]
 name = "superdocuments-serve"

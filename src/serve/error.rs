@@ -82,6 +82,63 @@ impl ApiError {
         )
     }
 
+    /// `400 source_address_refused`.
+    pub fn source_address_refused(class: &str, host: &str) -> Self {
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            "source_address_refused",
+            format!(
+                "the source host {host:?} resolves to a refused address class ({class}); \
+                 loopback, private, link-local, unspecified and multicast addresses, and their \
+                 IPv6 forms, are refused on every hop unless the operator sets \
+                 allow_private_addresses"
+            ),
+        )
+    }
+
+    /// `502 too_many_redirects`.
+    pub fn too_many_redirects(limit: usize) -> Self {
+        Self::new(
+            StatusCode::BAD_GATEWAY,
+            "too_many_redirects",
+            format!("the source exceeded {limit} redirect hops (max_redirect_hops)"),
+        )
+    }
+
+    /// `422 result_limit_exceeded`. A result is refused, never truncated: a
+    /// silently cut render is wrong data, an explicit refusal is retryable.
+    pub fn result_limit_exceeded(got: usize, limit: usize) -> Self {
+        Self::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "result_limit_exceeded",
+            format!(
+                "the render is {got} bytes; the max_result_bytes cap is {limit}; \
+                 a result over the cap is refused, never truncated"
+            ),
+        )
+    }
+
+    /// `507 store_budget_exhausted`.
+    pub fn store_budget_exhausted(limit: usize) -> Self {
+        Self::new(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "store_budget_exhausted",
+            format!(
+                "the stored-results budget ({limit} bytes) is exhausted and nothing can be \
+                 evicted; retry when older results are served or expire"
+            ),
+        )
+    }
+
+    /// `400 batch_limit_exceeded`.
+    pub fn batch_limit_exceeded(got: usize, limit: usize) -> Self {
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            "batch_limit_exceeded",
+            format!("the batch carries {got} requests; the max_batch_requests cap is {limit}"),
+        )
+    }
+
     /// `501 chunker_not_wired`.
     pub fn chunker_not_wired() -> Self {
         Self::new(
@@ -134,6 +191,27 @@ mod tests {
             ),
             (ApiError::too_many_jobs(1), "too_many_jobs", 429),
             (ApiError::chunker_not_wired(), "chunker_not_wired", 501),
+            (
+                ApiError::source_address_refused("loopback", "x.test"),
+                "source_address_refused",
+                400,
+            ),
+            (ApiError::too_many_redirects(5), "too_many_redirects", 502),
+            (
+                ApiError::result_limit_exceeded(9, 8),
+                "result_limit_exceeded",
+                422,
+            ),
+            (
+                ApiError::store_budget_exhausted(1),
+                "store_budget_exhausted",
+                507,
+            ),
+            (
+                ApiError::batch_limit_exceeded(9, 8),
+                "batch_limit_exceeded",
+                400,
+            ),
         ];
         for (error, code, status) in cases {
             assert_eq!(error.code, code);

@@ -181,6 +181,15 @@ pub fn convert_document(
     let body = convert_bytes_with(&options, path, &document.bytes).map_err(|error| {
         ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "conversion_failed", error)
     })?;
+    // The per-result output cap: a render over it is refused with its named
+    // code, never truncated (a silently cut render is wrong data). `0`
+    // disables the cap, like `max_pages`.
+    if settings.max_result_bytes > 0 && body.len() > settings.max_result_bytes {
+        return Err(ApiError::result_limit_exceeded(
+            body.len(),
+            settings.max_result_bytes,
+        ));
+    }
     Ok(Conversion {
         body,
         content_type: Conversion::content_type(options.output),

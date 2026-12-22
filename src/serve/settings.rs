@@ -36,10 +36,26 @@ pub struct Settings {
     pub max_jobs_stored: usize,
     /// `single_use_results` - a result is served once, then it is gone.
     pub single_use_results: bool,
-    /// `fetch_timeout_secs` - the timeout for an `http` source.
+    /// `fetch_timeout_secs` - the timeout for an `http` source (per hop).
     pub fetch_timeout_secs: u64,
     /// `max_source_bytes` - the size cap for an `http` source.
     pub max_source_bytes: usize,
+    /// `allow_private_addresses` - whether the `http` source may fetch
+    /// loopback, private (RFC 1918), link-local and their IPv6 forms. Default
+    /// false: the address-class guard refuses them on every hop.
+    pub allow_private_addresses: bool,
+    /// `max_redirect_hops` - how many redirects an `http` source may follow;
+    /// every hop is re-resolved and re-classified.
+    pub max_redirect_hops: usize,
+    /// `max_result_bytes` - the render size cap (`0` disables it). A result
+    /// over the cap is refused, never truncated.
+    pub max_result_bytes: usize,
+    /// `max_stored_result_bytes` - the stored-results budget in bytes, counted
+    /// on the bytes actually stored; the store evicts its oldest finished
+    /// results under it.
+    pub max_stored_result_bytes: usize,
+    /// `max_batch_requests` - how many requests one `/v1/batch` call may carry.
+    pub max_batch_requests: usize,
     /// `chunk_token_limit` - the default limit when the route names none.
     pub chunk_token_limit: u32,
     /// `chunk_heading_context` - whether chunks carry their heading by default.
@@ -62,6 +78,11 @@ impl Default for Settings {
             single_use_results: false,
             fetch_timeout_secs: 60,
             max_source_bytes: 50 * 1024 * 1024,
+            allow_private_addresses: false,
+            max_redirect_hops: 5,
+            max_result_bytes: 64 * 1024 * 1024,
+            max_stored_result_bytes: 512 * 1024 * 1024,
+            max_batch_requests: 8,
             chunk_token_limit: 512,
             chunk_heading_context: true,
         }
@@ -134,6 +155,11 @@ impl Settings {
             "single_use_results" => self.single_use_results = parse_bool(value)?,
             "fetch_timeout_secs" => self.fetch_timeout_secs = parse_u64(value)?,
             "max_source_bytes" => self.max_source_bytes = parse_usize(value)?,
+            "allow_private_addresses" => self.allow_private_addresses = parse_bool(value)?,
+            "max_redirect_hops" => self.max_redirect_hops = parse_usize(value)?,
+            "max_result_bytes" => self.max_result_bytes = parse_usize(value)?,
+            "max_stored_result_bytes" => self.max_stored_result_bytes = parse_usize(value)?,
+            "max_batch_requests" => self.max_batch_requests = parse_usize(value)?,
             "chunk_token_limit" => self.chunk_token_limit = parse_u32(value)?,
             "chunk_heading_context" => self.chunk_heading_context = parse_bool(value)?,
             other => return Err(format!("unknown setting {other:?}")),
@@ -239,6 +265,11 @@ mod tests {
         assert_eq!(settings.max_request_body_bytes, 50 * 1024 * 1024);
         assert_eq!(settings.max_pages, 500);
         assert_eq!(settings.max_concurrent_jobs, 4);
+        assert!(!settings.allow_private_addresses);
+        assert_eq!(settings.max_redirect_hops, 5);
+        assert_eq!(settings.max_result_bytes, 64 * 1024 * 1024);
+        assert_eq!(settings.max_stored_result_bytes, 512 * 1024 * 1024);
+        assert_eq!(settings.max_batch_requests, 8);
         assert!(!settings.allow_anonymous);
         assert!(!settings.single_use_results);
     }
@@ -260,6 +291,11 @@ max_jobs_stored = 9
 single_use_results = true
 fetch_timeout_secs = 3
 max_source_bytes = 2048
+allow_private_addresses = true
+max_redirect_hops = 2
+max_result_bytes = 4096
+max_stored_result_bytes = 8192
+max_batch_requests = 3
 chunk_token_limit = 64
 chunk_heading_context = false
 "#;
@@ -272,6 +308,11 @@ chunk_heading_context = false
         assert_eq!(settings.allowed_file_roots.len(), 2);
         assert_eq!(settings.sync_wait_secs, 5);
         assert_eq!(settings.max_pages, 7);
+        assert!(settings.allow_private_addresses);
+        assert_eq!(settings.max_redirect_hops, 2);
+        assert_eq!(settings.max_result_bytes, 4096);
+        assert_eq!(settings.max_stored_result_bytes, 8192);
+        assert_eq!(settings.max_batch_requests, 3);
         assert_eq!(settings.chunk_token_limit, 64);
         assert!(!settings.chunk_heading_context);
     }
@@ -305,6 +346,11 @@ chunk_heading_context = false
             "single_use_results",
             "fetch_timeout_secs",
             "max_source_bytes",
+            "allow_private_addresses",
+            "max_redirect_hops",
+            "max_result_bytes",
+            "max_stored_result_bytes",
+            "max_batch_requests",
             "chunk_token_limit",
             "chunk_heading_context",
         ] {

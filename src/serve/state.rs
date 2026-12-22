@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use crate::serve::auth::ApiKeys;
 use crate::serve::chunk::{Chunker, StubChunker};
+use crate::serve::fetch::{default_resolver, HostResolver};
 use crate::serve::jobs::JobStore;
 use crate::serve::settings::Settings;
 
@@ -17,6 +18,9 @@ pub struct Engine {
     pub jobs: JobStore,
     /// The bound chunker (see [`crate::serve::chunk`]).
     pub chunker: Arc<dyn Chunker>,
+    /// The host resolver the `http` source guards with (a seam for tests; the
+    /// production default is the system resolver).
+    pub resolver: HostResolver,
     /// When the engine was built (reported by `/version`).
     pub started: Instant,
 }
@@ -34,6 +38,16 @@ impl Engine {
 
     /// Initialise the engine with a chosen chunker (tests, and the 369 binding).
     pub fn with_chunker(settings: &Settings, chunker: Arc<dyn Chunker>) -> Result<Self, String> {
+        Self::with_resolver(settings, chunker, default_resolver())
+    }
+
+    /// Initialise the engine with a chosen chunker and host resolver (tests
+    /// point the resolver at a local mock; production uses the system one).
+    pub fn with_resolver(
+        settings: &Settings,
+        chunker: Arc<dyn Chunker>,
+        resolver: HostResolver,
+    ) -> Result<Self, String> {
         let keys = match &settings.api_keys_file {
             Some(path) => ApiKeys::from_file(path)?,
             None => ApiKeys::empty(),
@@ -52,8 +66,10 @@ impl Engine {
                 std::time::Duration::from_secs(settings.job_ttl_secs),
                 settings.max_jobs_stored,
                 settings.max_concurrent_jobs,
+                settings.max_stored_result_bytes,
             ),
             chunker,
+            resolver,
             started: Instant::now(),
         })
     }
