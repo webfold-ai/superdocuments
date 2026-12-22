@@ -208,7 +208,7 @@
     "/v1/chunk/{token_limit}": {
       "post": {
         "operationId": "chunk",
-        "summary": "Convert a document to Markdown and split it into chunks of at most token_limit tokens, each carrying its heading context. The chunker is a composition point: until the library chunker is bound this answers 501 chunker_not_wired.",
+        "summary": "Convert a document to Markdown and split it into chunks of at most token_limit tokens, each carrying its heading context. The chunker is the library's heading-aware chunker (the same one the MCP chunk tool composes over); a build without the docling feature keeps a stub and answers 501 chunker_not_wired.",
         "security": [{ "ApiKeyAuth": [] }],
         "parameters": [
           {
@@ -232,7 +232,7 @@
           "413": { "$ref": "#/components/responses/TooLarge" },
           "422": { "$ref": "#/components/responses/Unprocessable" },
           "501": {
-            "description": "no chunker is bound in this build",
+            "description": "no chunker is bound in this build (only a build without the docling feature)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           }
         }
@@ -241,7 +241,7 @@
     "/mcp": {
       "post": {
         "operationId": "mcp",
-        "summary": "The MCP streamable-HTTP endpoint: JSON-RPC 2.0 requests for the convert and chunk tools. A notification is answered 202 with no body.",
+        "summary": "The MCP streamable-HTTP endpoint: JSON-RPC 2.0 requests for the convert and chunk tools (their input schemas are what tools/list returns: source/content, filename, the output enum, token_limit, heading_context). A notification is answered 202 with no body.",
         "security": [{ "ApiKeyAuth": [] }],
         "requestBody": {
           "required": true,

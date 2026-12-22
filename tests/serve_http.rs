@@ -15,7 +15,7 @@ use axum::routing::get;
 use axum::Router;
 use serde_json::{json, Value};
 use superdocuments::convert_options::{convert_bytes_with, ConvertOptions, Output};
-use superdocuments::serve::chunk::WordChunker;
+use superdocuments::serve::chunk::LibraryChunker;
 use superdocuments::serve::fetch::{HostResolver, ResolvedHost};
 use superdocuments::serve::http::app;
 use superdocuments::serve::settings::Settings;
@@ -47,7 +47,8 @@ fn state_with(
 /// pins the connection (typically at a local mock) to the addresses the
 /// guard checked.
 fn state_with_resolver(settings: Settings, resolver: HostResolver) -> Arc<AppState> {
-    let engine = Engine::with_resolver(&settings, Arc::new(WordChunker), resolver).expect("engine");
+    let engine =
+        Engine::with_resolver(&settings, Arc::new(LibraryChunker), resolver).expect("engine");
     AppState::new(settings, engine)
 }
 
@@ -175,7 +176,7 @@ async fn json_response(response: reqwest::Response) -> (u16, Value) {
 
 #[tokio::test]
 async fn health_ready_version_and_capabilities_answer() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let client = reqwest::Client::new();
 
     let (status, body) =
@@ -216,7 +217,7 @@ async fn health_ready_version_and_capabilities_answer() {
 
 #[tokio::test]
 async fn the_served_openapi_is_the_committed_file_byte_for_byte() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let served = reqwest::get(format!("{base}/openapi.json"))
         .await
         .unwrap()
@@ -238,7 +239,7 @@ async fn the_served_openapi_is_the_committed_file_byte_for_byte() {
 
 #[tokio::test]
 async fn every_route_in_the_contract_is_implemented_or_named_in_capabilities() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let client = reqwest::Client::new();
     let document: Value = client
         .get(format!("{base}/openapi.json"))
@@ -292,7 +293,7 @@ async fn a_missing_or_wrong_key_is_refused_and_a_right_key_is_accepted() {
         allowed_file_roots: vec![fixtures()],
         ..Settings::default()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let client = reqwest::Client::new();
 
     let missing = client
@@ -360,7 +361,7 @@ async fn anonymous_mode_needs_the_explicit_setting() {
         allow_anonymous: false,
         ..Settings::default()
     };
-    let (base, _server) = spawn(state_with(locked, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(locked, Arc::new(LibraryChunker))).await;
     assert_eq!(
         reqwest::get(format!("{base}/v1/status/poll/x"))
             .await
@@ -373,7 +374,7 @@ async fn anonymous_mode_needs_the_explicit_setting() {
 
 #[tokio::test]
 async fn a_file_source_stays_under_its_allowed_root() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let client = reqwest::Client::new();
     let fixture = "mixed-native-and-scanned.pdf";
     let absolute_outside = std::env::var("HOME")
@@ -414,7 +415,7 @@ async fn a_file_source_stays_under_its_allowed_root() {
 
 #[tokio::test]
 async fn named_follow_up_sources_are_refused_with_their_code() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let (status, body) = json_response(
         reqwest::Client::new()
             .post(format!("{base}/v1/convert/source"))
@@ -431,7 +432,7 @@ async fn named_follow_up_sources_are_refused_with_their_code() {
 
 #[tokio::test]
 async fn a_synchronous_conversion_is_the_library_render() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let path = fixtures().join("office/basic.docx");
     let options = ConvertOptions {
         output: Output::Markdown,
@@ -455,7 +456,7 @@ async fn a_synchronous_conversion_is_the_library_render() {
 
 #[tokio::test]
 async fn a_multipart_upload_is_converted() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let response = upload(
         &base,
         "upload.md",
@@ -507,7 +508,7 @@ async fn upload(
 
 #[tokio::test]
 async fn the_async_path_polls_and_serves_its_result() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let client = reqwest::Client::new();
     let accepted: Value = client
         .post(format!("{base}/v1/convert/source"))
@@ -555,7 +556,7 @@ async fn single_use_results_are_served_once() {
         single_use_results: true,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let client = reqwest::Client::new();
     let accepted: Value = client
         .post(format!("{base}/v1/convert/source"))
@@ -605,7 +606,7 @@ async fn single_use_results_are_served_once() {
 
 #[tokio::test]
 async fn batch_isolates_a_failing_request() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let body: Value = reqwest::Client::new()
         .post(format!("{base}/v1/batch"))
         .json(&json!({
@@ -636,7 +637,7 @@ async fn the_body_cap_is_413_with_its_named_code() {
         max_request_body_bytes: 128,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let big = "x".repeat(400);
     let response = reqwest::Client::new()
         .post(format!("{base}/v1/convert/source"))
@@ -655,7 +656,7 @@ async fn the_page_cap_is_422_with_its_named_code() {
         max_pages: 1,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     // A generated two-page PDF (tests/common's writer).
     let pdf = common::build(&[
         common::page(None, Some("first page")),
@@ -673,7 +674,7 @@ async fn the_job_cap_is_429_with_its_named_code() {
         max_concurrent_jobs: 1,
         ..anonymous()
     };
-    let state = state_with(settings, Arc::new(WordChunker));
+    let state = state_with(settings, Arc::new(LibraryChunker));
     // Hold the one slot deterministically, then ask the HTTP face for another.
     state.engine.jobs.admit("held-by-the-test").expect("admit");
     let (base, _server) = spawn(state).await;
@@ -710,7 +711,7 @@ async fn the_chunk_route_is_501_until_a_chunker_is_bound() {
 
 #[tokio::test]
 async fn the_chunk_route_composes_over_a_bound_chunker() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let (status, body) = json_response(
         reqwest::Client::new()
             .post(format!("{base}/v1/chunk/2"))
@@ -722,13 +723,19 @@ async fn the_chunk_route_composes_over_a_bound_chunker() {
     .await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["token_limit"], 2);
-    assert_eq!(body["chunks"][0]["heading"], "A");
-    assert_eq!(body["chunks"].as_array().unwrap().len(), 2);
+    // The heading travels with every chunk (the deepest entry of its heading
+    // path), and a 2-token limit over one heading and three words splits the
+    // section into several chunks - the landed chunker's charclass counter,
+    // not the old reference chunker's word count.
+    let chunks = body["chunks"].as_array().unwrap();
+    assert!(chunks.len() > 1, "{body}");
+    assert!(chunks.iter().all(|c| c["heading"] == "A"), "{body}");
+    assert_eq!(chunks[0]["heading_path"][0], "A");
 }
 
 #[tokio::test]
 async fn mcp_over_http_initialises_lists_tools_and_converts() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let client = reqwest::Client::new();
     let initialize: Value = client
         .post(format!("{base}/mcp"))
@@ -792,7 +799,7 @@ async fn mcp_over_http_initialises_lists_tools_and_converts() {
 
 #[tokio::test]
 async fn mcp_calls_chunk_through_the_same_code() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let call: Value = reqwest::Client::new()
         .post(format!("{base}/mcp"))
         .json(&json!({
@@ -815,7 +822,7 @@ async fn mcp_calls_chunk_through_the_same_code() {
 
 #[tokio::test]
 async fn a_loopback_url_is_refused() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     let (status, body) = json_response(
         reqwest::Client::new()
             .post(format!("{base}/v1/convert/source"))
@@ -839,7 +846,7 @@ async fn a_link_local_url_is_refused() {
         fetch_timeout_secs: 2,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let (status, body) = json_response(
         reqwest::Client::new()
             .post(format!("{base}/v1/convert/source"))
@@ -946,7 +953,7 @@ async fn the_source_size_cap_is_enforced_mid_stream() {
         allow_private_addresses: true,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let mock_base = spawn_raw_mock(chunked_response(), true).await;
     let (status, body) = json_response(
         reqwest::Client::new()
@@ -968,7 +975,7 @@ async fn the_fetch_timeout_is_enforced() {
         allow_private_addresses: true,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let mock_base = spawn_raw_mock(late_response(), false).await;
     let started = Instant::now();
     let (status, body) = json_response(
@@ -990,7 +997,7 @@ async fn the_fetch_timeout_is_enforced() {
 
 #[tokio::test]
 async fn a_non_http_scheme_is_refused() {
-    let (base, _server) = spawn(state_with(anonymous(), Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(anonymous(), Arc::new(LibraryChunker))).await;
     for raw in [
         "file:///etc/passwd",
         "ftp://example.org/a.md",
@@ -1018,7 +1025,7 @@ async fn the_result_cap_is_422_with_its_named_code() {
         max_result_bytes: 8,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let response = reqwest::Client::new()
         .post(format!("{base}/v1/convert/source"))
         .json(&json!({
@@ -1043,7 +1050,7 @@ async fn the_batch_cap_is_400_with_its_named_code() {
         max_batch_requests: 1,
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let (status, body) = json_response(
         reqwest::Client::new()
             .post(format!("{base}/v1/batch"))
@@ -1071,7 +1078,7 @@ async fn a_file_source_over_the_cap_is_refused_early() {
         allowed_file_roots: vec![dir],
         ..anonymous()
     };
-    let (base, _server) = spawn(state_with(settings, Arc::new(WordChunker))).await;
+    let (base, _server) = spawn(state_with(settings, Arc::new(LibraryChunker))).await;
     let (status, body) = json_response(
         reqwest::Client::new()
             .post(format!("{base}/v1/convert/source"))

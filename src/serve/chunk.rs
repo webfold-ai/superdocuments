@@ -1,11 +1,13 @@
 //! The chunking composition point.
 //!
-//! `POST /v1/chunk/{token_limit}` is defined over [`Chunker`], not over a
-//! concrete chunker. The library's chunker lands with Orca item 369; until it
-//! merges this crate binds [`StubChunker`], which refuses with the named code
-//! `chunker_not_wired` (HTTP 501). When 369 is on main the binding becomes one
-//! line in [`crate::serve::state::Engine::new`], and the route's contract is
-//! already covered by [`WordChunker`] in the tests.
+//! `POST /v1/chunk/{token_limit}` and the MCP `chunk` tool are defined over
+//! [`Chunker`], not over a concrete chunker, and compose through the same
+//! [`crate::serve::convert::chunk_request`]. The production binding is
+//! [`LibraryChunker`]: the library's heading-aware chunker (Orca item 369)
+//! over the Markdown projection the conversion path produces - there is no
+//! second chunk implementation in the service. A build without the `docling`
+//! feature has no chunker to bind and keeps [`StubChunker`], which refuses
+//! with the named code `chunker_not_wired` (HTTP 501).
 
 /// What a chunk request asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,8 +64,61 @@ pub trait Chunker: Send + Sync {
     }
 }
 
-/// The production binding until the library chunker merges: refuses, so the
-/// route answers `501 chunker_not_wired` instead of pretending to chunk.
+/// The production binding: the library's heading-aware chunker (Orca item
+/// 369) over the Markdown projection. The chunk input is Markdown text; it is
+/// parsed into a typed document with [`crate::docling::export::from_markdown`]
+/// and chunked with [`crate::docling::chunk::chunk`], so the HTTP route and
+/// the MCP tool chunk exactly what the library chunks. `merge_peers` stays at
+/// its library default (neighbouring chunks under one heading path join when
+/// they fit), and the library's DocChunk meta maps onto the route's shape:
+/// the heading path deepest-last becomes `heading_path`, its last entry (the
+/// heading the chunk sits under) becomes `heading`.
+#[cfg(feature = "docling")]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct LibraryChunker;
+
+#[cfg(feature = "docling")]
+impl Chunker for LibraryChunker {
+    fn chunk(&self, input: &ChunkInput) -> Result<Vec<Chunk>, ChunkError> {
+        if input.token_limit == 0 {
+            return Err(ChunkError::new(
+                "token_limit_invalid",
+                "the token limit must be at least 1",
+            ));
+        }
+        let doc = crate::docling::export::from_markdown(&input.text);
+        let chunks = crate::docling::chunk::chunk(
+            &doc,
+            &crate::docling::chunk::ChunkOptions {
+                max_tokens: input.token_limit as usize,
+                merge_peers: true,
+            },
+        );
+        Ok(chunks
+            .chunks
+            .iter()
+            .enumerate()
+            .map(|(index, chunk)| Chunk {
+                index,
+                text: chunk.text.clone(),
+                heading: if input.heading_context {
+                    chunk.meta.headings.last().cloned()
+                } else {
+                    None
+                },
+                heading_path: if input.heading_context {
+                    chunk.meta.headings.clone()
+                } else {
+                    Vec::new()
+                },
+            })
+            .collect())
+    }
+}
+
+/// The refusal stub: refuses, so a build without a bindable chunker answers
+/// `501 chunker_not_wired` instead of pretending to chunk. It is the binding
+/// of a build without the `docling` feature.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StubChunker;
 
@@ -78,79 +133,6 @@ impl Chunker for StubChunker {
             "this build has no chunker bound; see Orca item 369",
         ))
     }
-}
-
-/// A reference chunker: heading-aware, whitespace-token-limited. It exists so
-/// the route's contract (limits, heading context, ordering, errors) is fully
-/// tested before the library chunker is bound; it is not the production
-/// binding.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct WordChunker;
-
-impl Chunker for WordChunker {
-    fn chunk(&self, input: &ChunkInput) -> Result<Vec<Chunk>, ChunkError> {
-        if input.token_limit == 0 {
-            return Err(ChunkError::new(
-                "token_limit_invalid",
-                "the token limit must be at least 1",
-            ));
-        }
-        let limit = input.token_limit as usize;
-        let mut chunks = Vec::new();
-        let mut path: Vec<String> = Vec::new();
-        // One section is a heading plus the lines under it.
-        let mut section = String::new();
-        let mut section_heading: Option<String> = None;
-        let mut section_path: Vec<String> = Vec::new();
-
-        let flush = |section: &str,
-                     heading: &Option<String>,
-                     heading_path: &[String],
-                     chunks: &mut Vec<Chunk>| {
-            let words: Vec<&str> = section.split_whitespace().collect();
-            for group in words.chunks(limit) {
-                if group.is_empty() {
-                    continue;
-                }
-                chunks.push(Chunk {
-                    index: chunks.len(),
-                    text: group.join(" "),
-                    heading: input.heading_context.then(|| heading.clone()).flatten(),
-                    heading_path: if input.heading_context {
-                        heading_path.to_vec()
-                    } else {
-                        Vec::new()
-                    },
-                });
-            }
-        };
-
-        for line in input.text.lines() {
-            if let Some((level, title)) = markdown_heading(line) {
-                flush(&section, &section_heading, &section_path, &mut chunks);
-                section.clear();
-                path.truncate(level.saturating_sub(1));
-                path.push(title.to_string());
-                section_heading = Some(title.to_string());
-                section_path = path.clone();
-            } else {
-                section.push_str(line);
-                section.push('\n');
-            }
-        }
-        flush(&section, &section_heading, &section_path, &mut chunks);
-        Ok(chunks)
-    }
-}
-
-fn markdown_heading(line: &str) -> Option<(usize, &str)> {
-    let trimmed = line.trim_start();
-    let hashes = trimmed.chars().take_while(|c| *c == '#').count();
-    if hashes == 0 || hashes > 6 {
-        return None;
-    }
-    let rest = trimmed[hashes..].strip_prefix(' ')?;
-    Some((hashes, rest.trim_end_matches('#').trim()))
 }
 
 #[cfg(test)]
@@ -170,46 +152,55 @@ mod tests {
     }
 
     #[test]
-    fn the_reference_chunker_respects_the_limit_and_carries_headings() {
-        let text = "# Top\nalpha beta gamma\n# Second\ndelta epsilon\n";
-        let chunks = WordChunker
+    fn the_stub_reports_itself_unwired() {
+        assert!(!StubChunker.is_wired());
+    }
+
+    #[cfg(feature = "docling")]
+    #[test]
+    fn the_library_binding_chunks_through_the_landed_chunker() {
+        let chunks = LibraryChunker
             .chunk(&ChunkInput {
-                text: text.into(),
-                token_limit: 2,
+                text: "# Top\nalpha beta gamma\n\n# Second\ndelta epsilon\n".into(),
+                token_limit: 10,
                 heading_context: true,
             })
             .expect("chunk");
-        assert_eq!(
-            chunks
-                .iter()
-                .map(|c| (c.index, c.text.as_str(), c.heading.as_deref()))
-                .collect::<Vec<_>>(),
-            vec![
-                (0, "alpha beta", Some("Top")),
-                (1, "gamma", Some("Top")),
-                (2, "delta epsilon", Some("Second")),
-            ]
-        );
+        // The library's meta maps onto the route's shape: the heading path
+        // deepest-last becomes heading_path, its last entry the heading, and
+        // content never straddles a section (a heading flushes the chunk).
+        assert_eq!(chunks.len(), 2, "{chunks:?}");
+        assert_eq!(chunks[0].index, 0);
+        assert_eq!(chunks[0].heading.as_deref(), Some("Top"));
         assert_eq!(chunks[0].heading_path, vec!["Top".to_string()]);
-        assert_eq!(chunks[2].heading_path, vec!["Second".to_string()]);
+        assert!(chunks[0].text.contains("alpha beta gamma"), "{chunks:?}");
+        assert_eq!(chunks[1].index, 1);
+        assert_eq!(chunks[1].heading.as_deref(), Some("Second"));
+        assert_eq!(chunks[1].heading_path, vec!["Second".to_string()]);
+        assert!(chunks[1].text.contains("delta epsilon"), "{chunks:?}");
+        assert!(!chunks[1].text.contains("alpha"), "{chunks:?}");
     }
 
+    #[cfg(feature = "docling")]
     #[test]
-    fn headings_can_be_left_out() {
-        let chunks = WordChunker
+    fn the_library_binding_leaves_headings_out_when_not_asked() {
+        let chunks = LibraryChunker
             .chunk(&ChunkInput {
-                text: "# Top\nalpha\n".into(),
-                token_limit: 5,
+                text: "# Top\nalpha beta gamma\n".into(),
+                token_limit: 8,
                 heading_context: false,
             })
             .expect("chunk");
+        assert_eq!(chunks.len(), 1, "{chunks:?}");
         assert_eq!(chunks[0].heading, None);
         assert!(chunks[0].heading_path.is_empty());
+        assert!(chunks[0].text.contains("alpha beta gamma"), "{chunks:?}");
     }
 
+    #[cfg(feature = "docling")]
     #[test]
-    fn a_zero_limit_is_refused() {
-        let error = WordChunker
+    fn the_library_binding_refuses_a_zero_limit() {
+        let error = LibraryChunker
             .chunk(&ChunkInput {
                 text: "x".into(),
                 token_limit: 0,
@@ -217,5 +208,11 @@ mod tests {
             })
             .expect_err("zero limit");
         assert_eq!(error.code, "token_limit_invalid");
+    }
+
+    #[cfg(feature = "docling")]
+    #[test]
+    fn the_library_binding_reports_itself_wired() {
+        assert!(LibraryChunker.is_wired());
     }
 }

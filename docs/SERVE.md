@@ -146,21 +146,40 @@ deployment would need a shared store (a follow-up).
 
 ## Chunking
 
-`POST /v1/chunk/{token_limit}` is defined over a `Chunker` trait. The library's
-chunker lands with Orca item 369; until it merges the production binding is a
-stub that answers `501 chunker_not_wired`. The route's contract (limit, heading
-context, ordering, errors) is tested over a reference chunker, and
-`/capabilities` reports `chunker.wired`.
+`POST /v1/chunk/{token_limit}` and the MCP `chunk` tool are defined over a
+`Chunker` trait and compose through one request path. The production binding
+is the library's heading-aware chunker (Orca item 369): the conversion path
+renders the source to Markdown, the chunker parses it into the typed document
+and chunks it, and the DocChunk meta maps onto the route's shape (`heading`
+is the deepest heading, `heading_path` the path from the top-level section
+down to it). There is no second chunk implementation in the service; a build
+without the `docling` feature keeps a stub that answers `501
+chunker_not_wired`, and `/capabilities` reports `chunker.wired` either way.
+Tests: `tests/serve_mcp_e2e.rs` spawns the real service binary and proves the
+MCP tool's chunk body equals the HTTP route's body for a real fixture with
+headings.
 
 ## The MCP server
 
-- Streamable HTTP at `POST /mcp` on the same port, behind the same `X-Api-Key`.
-- stdio: `superdocuments-mcp` reads newline-delimited JSON-RPC from stdin.
-- Tools: `convert` (source or uploaded document to a chosen output format) and
-  `chunk` (document to token-limited chunks with heading context).
+- Streamable HTTP at `POST /mcp` on the same port, behind the same `X-Api-Key`
+  and the same JSON-RPC 2.0 envelope (a notification is answered `202` with no
+  body).
+- stdio: `superdocuments-mcp` reads newline-delimited JSON-RPC from stdin and
+  writes one response line per request to stdout (the local face; the same
+  `dispatch`, so the same tools and schemas).
+- Tools: `convert` (source or uploaded document to a chosen output format;
+  `markdown`, `docling-json` or `doctags`) and `chunk` (document to
+  token-limited chunks with heading context). The input schemas are the tool
+  list `tools/list` returns (the same shapes the OpenAPI document gives the
+  HTTP equivalents: `source`/`content`, `filename`, the output enum and,
+  for `chunk`, `token_limit` and `heading_context`).
 - Protocol: the current revision is `2026-07-28` (stateless discovery through
   `server/discover`); the earlier `initialize` handshake is also answered so
   existing clients work.
+- End to end: `tests/serve_mcp_e2e.rs` drives a real handshake against the
+  real binary (initialize, tools/list, tools/call `convert` on a fixture file,
+  tools/call `chunk` on the same) and compares the chunk body with the HTTP
+  route's for the same fixture.
 
 ## The container image
 
@@ -203,14 +222,27 @@ access.
    sources are off.
 7. HTTP sources: the `http` source is an SSRF surface. By default the service
    resolves the URL's host and refuses loopback, RFC 1918 private, link-local
-   (the cloud-metadata class), unspecified and multicast addresses - and their
-   IPv6 forms - and it re-resolves and re-classifies every redirect hop under
-   `max_redirect_hops`, so a redirect cannot bypass the guard. The connection
-   is pinned to the addresses the guard classified, so DNS cannot answer
-   differently between the check and the fetch.
+   (the cloud-metadata class), unspecified, the whole this-network block
+   (`0.0.0.0/8`), multicast, and the carrier-grade NAT shared range
+   (`100.64.0.0/10`) - plus the IPv6 forms (loopback, unique-local,
+   link-local, and the IPv4-mapped, IPv4-compatible and NAT64 embeddings,
+   each classified as its embedded IPv4 address) - and it re-resolves and
+   re-classifies every redirect hop under `max_redirect_hops`, so a redirect
+   cannot bypass the guard. The connection is pinned to the addresses the
+   guard classified, so DNS cannot answer differently between the check and
+   the fetch.
    `allow_private_addresses = true` is the explicit opt-out for a self-hosted
-   deployment that needs internal sources; it never allows unspecified or
-   multicast targets. Keep it off unless the deployment needs them.
+   deployment that needs internal sources. Its semantics are the private
+   classes as a whole and nothing else: loopback, RFC 1918, link-local and
+   unique-local - the same list as before the this-network, carrier-grade-NAT
+   and embedding additions. The additions deliberately stay outside it: no
+   HTTP target is ever a this-network address (same reasoning as
+   unspecified), carrier-grade NAT is shared transit space rather than
+   self-hosted infra, and the embeddings are not classes of their own - they
+   take their embedded literal's class, so the setting governs them exactly as
+   it governs the plain and IPv4-mapped forms of the same literal. Unspecified
+   and multicast stay refused even with the setting. Keep the setting off
+   unless the deployment needs it.
 8. Chunker: check `/capabilities` -> `chunker.wired` before relying on
    `/v1/chunk`.
 9. Health: probe `/health` for liveness and `/ready` for readiness.
@@ -222,5 +254,4 @@ access.
 - `s3`, `gcs`, `azure_blob` and `google_drive` sources (named in
   `/capabilities`; requests are refused with `source_kind_not_supported`).
 - A Redis-backed job store for multiple replicas.
-- The library chunker binding after Orca item 369 merges.
 - The five extra renders from item 369 in the output list, once merged.
