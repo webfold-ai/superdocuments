@@ -153,3 +153,136 @@ $B/throughput --fixtures <anydoc>/tests/fixtures --out throughput.json --workers
 $B/pdf_text --fixtures tests/fixtures --out pdf-text.json --manifest pdf-text-fixtures-sha256.txt --warmup 1 --samples 5 --iterations 2
 cd benches/readme-charts && cargo run   # redraws docs/img/*.png from the receipts
 ```
+
+## Typed-document render latency
+
+The model-free renders of the typed document against Markdown, on the same fixtures: the repository's own `tests/fixtures` (106 readable documents in 25 extensions, PDFs included), each converted once to a DoclingDocument, then every render timed hot on that same document (the output consumed by `black_box`; median of 5 sample means of 5 iterations after 1 warm-up call). Markdown is `document::convert_bytes` on the same bytes (PDFs through `pdf::extract_markdown`), and the typed build is timed separately because it is what every render shares.
+
+| Render | Median per fixture | Over Markdown |
+|---|---:|---:|
+| Markdown (`convert_bytes`) | 26.2 µs | 1.00× |
+| typed build (DoclingDocument) | 64.5 µs | 2.46× |
+| YAML | 32.6 µs | 1.24× |
+| html_split_page | 3.8 µs | 0.15× |
+| plain text | 1.6 µs | 0.06× |
+| WebVTT | 0.2 µs | 0.01× |
+| LaTeX | 2.8 µs | 0.11× |
+| chunks | 7.7 µs | 0.29× |
+
+The typed build is the expensive step (2.46× Markdown); every render of it is cheaper than Markdown, YAML the most expensive at 1.24×.
+
+Receipt: command `renders --fixtures tests/fixtures --out renders.json --manifest renders-fixtures-sha256.txt --warmup 1 --samples 5 --iterations 5`; fixtures: `tests/fixtures`, sha256 of every file in [`renders-fixtures-sha256.txt`](../benches/rerun/2026-12-22/renders-fixtures-sha256.txt); machine: the build box, 8 cores, rustc 1.96.0; date 2026-12-22; raw output: [`renders.json`](../benches/rerun/2026-12-22/renders.json) and [`renders.log`](../benches/rerun/2026-12-22/renders.log).
+
+<details>
+<summary>Per fixture (hot, in process, µs)</summary>
+
+| Fixture | Markdown | typed | YAML | html_split_page | text | WebVTT | LaTeX | chunks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `README.md` | 1.2 | 36.9 | 65.0 | 9.3 | 3.0 | 0.4 | 6.0 | 20.3 |
+| `au-register/README.md` | 1.3 | 41.3 | 72.1 | 16.3 | 2.6 | 0.4 | 13.2 | 32.1 |
+| `au-register/census-amendment-ordinance-1981-p1.pdf` | 4205.2 | 5328.8 | 12.3 | 1.1 | 0.4 | 0.1 | 0.7 | 1.8 |
+| `au-register/census-regulations-1909-05-26.doc` | 313.1 | 535.9 | 75.4 | 15.4 | 4.4 | 0.8 | 12.9 | 60.1 |
+| `bibtex/basic.bib` | 34.3 | 66.4 | 19.8 | 2.8 | 1.3 | 0.2 | 3.6 | 11.6 |
+| `bibtex/crossref-biblatex.bib` | 34.8 | 55.9 | 29.1 | 3.6 | 1.6 | 0.2 | 3.5 | 12.8 |
+| `bibtex/malformed.bib` | 13.9 | 44.9 | 40.3 | 3.7 | 2.2 | 0.3 | 2.8 | 9.5 |
+| `bibtex/names-and-pages.bib` | 13.6 | 17.2 | 13.4 | 1.2 | 0.4 | 0.0 | 0.9 | 2.5 |
+| `bibtex/strings-accents.bib` | 28.7 | 52.1 | 29.3 | 4.1 | 1.7 | 0.2 | 3.8 | 11.0 |
+| `borderless-table.pdf` | 84.0 | 130.2 | 28.7 | 3.2 | 1.2 | 0.2 | 2.3 | 9.0 |
+| `latex/accents.tex` | 13.7 | 17.1 | 30.6 | 3.6 | 1.2 | 0.2 | 2.7 | 10.9 |
+| `latex/article-basic.tex` | 21.0 | 56.4 | 37.4 | 3.9 | 1.5 | 0.5 | 3.0 | 9.9 |
+| `latex/booktabs.tex` | 37.0 | 88.5 | 86.9 | 10.2 | 4.8 | 0.1 | 7.3 | 9.7 |
+| `latex/citations.tex` | 19.4 | 39.0 | 30.8 | 4.7 | 1.5 | 0.3 | 3.0 | 8.6 |
+| `latex/figures.tex` | 37.8 | 78.2 | 48.9 | 6.8 | 2.5 | 0.5 | 4.5 | 14.4 |
+| `latex/fragment.tex` | 8.1 | 20.7 | 30.8 | 3.6 | 1.7 | 0.3 | 2.5 | 6.5 |
+| `latex/inputs/sec-intro.tex` | 3.4 | 8.6 | 15.7 | 1.7 | 0.6 | 0.1 | 1.1 | 2.6 |
+| `latex/lists.tex` | 14.0 | 46.1 | 54.8 | 5.8 | 3.4 | 0.4 | 4.4 | 11.4 |
+| `latex/macros.tex` | 26.5 | 54.7 | 32.7 | 4.5 | 1.6 | 0.3 | 3.5 | 10.3 |
+| `latex/main-with-input.tex` | 3.9 | 9.6 | 15.6 | 1.8 | 0.6 | 0.1 | 1.0 | 2.3 |
+| `latex/math.tex` | 23.9 | 74.6 | 72.7 | 9.0 | 3.9 | 0.7 | 6.9 | 25.4 |
+| `latex/paper-short.bib` | 18.3 | 31.1 | 19.9 | 2.9 | 1.0 | 0.1 | 2.4 | 4.9 |
+| `latex/paper-short.converted.md` | 2.3 | 124.4 | 148.3 | 21.3 | 10.8 | 1.1 | 18.9 | 65.7 |
+| `latex/paper-short.tex` | 130.2 | 196.4 | 85.2 | 11.8 | 5.9 | 0.6 | 10.2 | 37.2 |
+| `latex/pictures.tex` | 42.9 | 132.8 | 104.6 | 23.5 | 5.5 | 1.0 | 9.2 | 91.5 |
+| `latex/project-bbl/paper.tex` | 2.9 | 6.9 | 14.1 | 1.2 | 0.4 | 0.1 | 0.6 | 1.6 |
+| `latex/project/main.tex` | 5.9 | 9.7 | 5.9 | 0.3 | 0.0 | 0.0 | 0.0 | 0.0 |
+| `latex/project/refs.bib` | 16.5 | 34.8 | 27.4 | 1.8 | 0.8 | 0.1 | 1.5 | 3.6 |
+| `latex/project/sections/deep/detail.tex` | 1.9 | 8.4 | 26.0 | 1.5 | 0.4 | 0.1 | 0.7 | 1.3 |
+| `latex/project/sections/intro.tex` | 6.8 | 12.8 | 12.1 | 1.3 | 0.4 | 0.1 | 0.8 | 2.1 |
+| `latex/project/sections/method.tex` | 2.6 | 7.2 | 10.6 | 1.1 | 0.4 | 0.1 | 0.7 | 1.5 |
+| `latex/quotes-minipage.tex` | 5.7 | 27.1 | 16.7 | 2.0 | 0.8 | 0.2 | 1.2 | 3.8 |
+| `latex/realistic-article.tex` | 67.8 | 143.1 | 125.7 | 11.3 | 4.9 | 0.5 | 22.6 | 35.9 |
+| `latex/references.tex` | 86.5 | 166.8 | 94.7 | 17.4 | 4.1 | 1.2 | 8.2 | 54.6 |
+| `latex/sections-numbering.tex` | 26.2 | 66.1 | 46.9 | 3.5 | 1.6 | 0.5 | 2.7 | 10.7 |
+| `latex/starred.tex` | 29.4 | 82.7 | 43.0 | 5.4 | 2.4 | 0.3 | 4.9 | 23.1 |
+| `latex/tables.tex` | 17.3 | 56.3 | 49.7 | 4.3 | 2.4 | 0.2 | 5.8 | 12.5 |
+| `latex/theorem-proof.tex` | 40.8 | 53.2 | 23.4 | 5.4 | 1.1 | 0.3 | 3.9 | 6.7 |
+| `latex/unknown-and-malformed.tex` | 6.6 | 17.4 | 30.2 | 2.3 | 0.8 | 0.2 | 2.3 | 4.2 |
+| `latex/verbatim.tex` | 4.0 | 21.7 | 28.2 | 4.4 | 0.8 | 0.2 | 1.1 | 3.9 |
+| `mixed-native-and-scanned.pdf` | 314.0 | 607.5 | 26.8 | 3.2 | 1.0 | 0.2 | 2.3 | 6.2 |
+| `office/basic.docx` | 1765.6 | 2005.7 | 42.7 | 4.4 | 2.3 | 0.2 | 3.2 | 7.8 |
+| `office/basic.odp` | 342.5 | 609.5 | 51.9 | 7.3 | 3.9 | 0.4 | 4.4 | 9.6 |
+| `office/basic.ods` | 1374.3 | 1820.9 | 62.6 | 7.6 | 4.1 | 0.1 | 5.7 | 7.9 |
+| `office/basic.odt` | 1097.2 | 1225.2 | 68.1 | 9.3 | 4.6 | 0.4 | 6.2 | 16.8 |
+| `office/basic.pptx` | 532.6 | 689.5 | 51.4 | 5.8 | 3.0 | 0.3 | 4.4 | 11.1 |
+| `office/basic.xlsx` | 122.8 | 188.4 | 62.2 | 7.8 | 4.0 | 0.1 | 5.6 | 7.4 |
+| `office/chart.pptx` | 278.2 | 456.9 | 39.1 | 4.3 | 2.4 | 0.1 | 3.0 | 5.6 |
+| `office/epub-percent-href.epub` | 49.8 | 71.6 | 24.6 | 2.7 | 1.0 | 0.2 | 1.6 | 5.6 |
+| `office/inherited-bullets.pptx` | 423.8 | 479.9 | 40.3 | 4.5 | 2.8 | 0.3 | 3.3 | 10.1 |
+| `office/lo-slides.odp` | 267.1 | 305.9 | 38.1 | 4.7 | 2.8 | 0.3 | 3.3 | 10.2 |
+| `office/lo.pptx` | 497.9 | 571.0 | 37.3 | 3.5 | 3.4 | 0.2 | 2.6 | 8.2 |
+| `office/lo.xlsx` | 148.4 | 185.0 | 59.9 | 8.3 | 3.9 | 0.1 | 5.5 | 7.4 |
+| `office/odp-bullets-notes.odp` | 33.5 | 79.7 | 55.9 | 7.2 | 3.4 | 0.5 | 4.7 | 13.1 |
+| `office/odt-span-space.odt` | 18.1 | 41.2 | 16.4 | 1.3 | 0.5 | 0.1 | 0.7 | 1.6 |
+| `office/rich.docx` | 155.5 | 210.6 | 44.8 | 5.0 | 3.3 | 0.2 | 2.9 | 6.8 |
+| `office/rich.rtf` | 57.1 | 146.5 | 45.1 | 4.0 | 2.2 | 0.2 | 3.0 | 7.7 |
+| `office/smartart-org-chart.pptx` | 275.0 | 461.2 | 27.7 | 2.8 | 1.7 | 0.2 | 1.8 | 4.9 |
+| `office/two-column.pptx` | 222.4 | 408.9 | 32.8 | 4.0 | 2.1 | 0.3 | 2.8 | 8.1 |
+| `pdf-images/images-mixed.pdf` | 93.9 | 118.1 | 19.8 | 2.6 | 0.9 | 0.2 | 1.5 | 4.8 |
+| `pdf-images/inherited-predictor.pdf` | 16.9 | 23.1 | 8.4 | 0.3 | 0.0 | 0.0 | 0.0 | 0.0 |
+| `regression/AGREEMENT.md` | 4.4 | 325.6 | 339.6 | 53.8 | 24.3 | 0.6 | 61.9 | 275.2 |
+| `regression/README.md` | 0.6 | 44.7 | 63.5 | 10.6 | 6.6 | 0.2 | 5.8 | 20.0 |
+| `regression/doc.pdf` | 394.0 | 587.0 | 40.8 | 5.3 | 1.7 | 0.3 | 4.0 | 14.2 |
+| `regression/paper-html2pdf.pdf` | 16227.7 | 20859.0 | 3849.5 | 597.9 | 190.4 | 42.9 | 501.0 | 6183.1 |
+| `regression/paper-syndesi.pdf` | 21721.1 | 18143.3 | 2643.3 | 444.8 | 119.9 | 20.7 | 489.7 | 3133.9 |
+| `regression/research-agent-loop.pdf` | 960.0 | 1221.0 | 120.6 | 20.3 | 7.6 | 1.2 | 14.9 | 99.2 |
+| `regression/smoke.pdf` | 83.5 | 109.7 | 28.3 | 2.8 | 0.9 | 0.2 | 1.9 | 5.2 |
+| `regression/webfold-benchmarks.pdf` | 1013.3 | 1297.3 | 228.5 | 24.0 | 8.2 | 1.4 | 13.4 | 171.5 |
+| `reportlab-ascii85.pdf` | 77.0 | 144.9 | 40.4 | 7.1 | 1.9 | 0.3 | 4.2 | 14.3 |
+| `reportlab-invoice.pdf` | 72.4 | 89.2 | 27.0 | 2.9 | 1.0 | 0.2 | 2.0 | 5.3 |
+| `rotated-15deg.pdf` | 63.5 | 89.0 | 29.5 | 2.2 | 0.7 | 0.1 | 1.8 | 3.9 |
+| `rtf/cp1251-cyrillic.rtf` | 4.0 | 11.8 | 12.0 | 1.9 | 0.7 | 0.1 | 0.9 | 3.6 |
+| `rtf/cp1253-greek.rtf` | 1.7 | 7.4 | 13.8 | 1.3 | 0.4 | 0.1 | 0.4 | 0.8 |
+| `rtf/cp1255-hebrew.rtf` | 3.3 | 9.2 | 12.7 | 0.6 | 0.2 | 0.0 | 0.2 | 0.8 |
+| `rtf/cp932-japanese.rtf` | 7.3 | 14.4 | 16.7 | 2.0 | 0.7 | 0.1 | 0.5 | 2.0 |
+| `rtf/cp936-chinese.rtf` | 3.2 | 6.3 | 15.1 | 1.4 | 0.3 | 0.1 | 0.4 | 0.9 |
+| `rtf/headings-large-bold.rtf` | 6.2 | 36.0 | 42.1 | 6.3 | 2.9 | 0.4 | 5.5 | 14.3 |
+| `rtf/hyperlinks.rtf` | 12.8 | 30.5 | 19.4 | 3.1 | 1.3 | 0.2 | 1.9 | 3.9 |
+| `rtf/libreoffice-export.rtf` | 6.9 | 22.6 | 27.2 | 2.2 | 0.8 | 0.2 | 1.4 | 4.9 |
+| `rtf/lists.rtf` | 9.9 | 37.8 | 46.7 | 5.3 | 2.8 | 0.3 | 3.3 | 5.7 |
+| `rtf/mac-roman.rtf` | 3.1 | 7.1 | 15.4 | 1.1 | 0.3 | 0.1 | 0.5 | 1.5 |
+| `rtf/malformed-bin-overrun.rtf` | 1.4 | 4.5 | 15.6 | 1.0 | 0.3 | 0.1 | 0.3 | 0.8 |
+| `rtf/malformed-controls.rtf` | 2.3 | 7.1 | 19.3 | 1.5 | 0.5 | 0.1 | 0.7 | 1.6 |
+| `rtf/malformed-trailing.rtf` | 1.5 | 5.4 | 13.5 | 1.2 | 0.2 | 0.0 | 0.2 | 0.9 |
+| `rtf/malformed-truncated.rtf` | 1.4 | 4.6 | 17.2 | 1.1 | 0.3 | 0.1 | 0.4 | 0.8 |
+| `rtf/malformed-unclosed.rtf` | 2.4 | 8.0 | 15.5 | 1.5 | 0.6 | 0.1 | 0.7 | 1.4 |
+| `rtf/malformed-unknown-codepage.rtf` | 3.9 | 5.8 | 10.8 | 0.9 | 0.3 | 0.1 | 0.4 | 1.4 |
+| `rtf/nested-groups.rtf` | 3.3 | 11.8 | 17.0 | 0.6 | 0.2 | 0.0 | 0.2 | 0.5 |
+| `rtf/notes-headers.rtf` | 4.5 | 11.6 | 16.3 | 1.7 | 0.7 | 0.1 | 1.2 | 2.6 |
+| `rtf/picture-bin.rtf` | 2.6 | 10.6 | 19.1 | 2.5 | 0.8 | 0.2 | 1.0 | 1.7 |
+| `rtf/tables-nested.rtf` | 12.8 | 29.1 | 19.6 | 2.8 | 0.6 | 0.1 | 1.9 | 4.5 |
+| `rtf/unicode-surrogates.rtf` | 9.1 | 19.7 | 30.2 | 3.3 | 1.2 | 0.2 | 1.8 | 5.8 |
+| `rtf/word-basic.rtf` | 12.2 | 25.9 | 38.3 | 3.6 | 1.3 | 0.4 | 2.5 | 12.4 |
+| `rtf/wordpad-sizes.rtf` | 5.2 | 17.6 | 36.2 | 5.0 | 2.1 | 0.4 | 3.4 | 10.3 |
+| `scanned-fuzzy.pdf` | 734.4 | 1047.2 | 19.1 | 2.2 | 0.6 | 0.1 | 0.6 | 3.2 |
+| `scanned-text.pdf` | 318.2 | 596.9 | 21.0 | 1.7 | 0.3 | 0.1 | 0.6 | 1.8 |
+| `two-column.pdf` | 226.5 | 260.6 | 41.0 | 4.7 | 1.4 | 0.2 | 4.1 | 15.5 |
+| `xls/README.md` | 0.8 | 54.3 | 79.4 | 13.1 | 5.0 | 0.1 | 13.0 | 22.6 |
+| `xls/date_1904.xls` | 18.3 | 64.5 | 32.6 | 2.1 | 1.1 | 0.1 | 2.1 | 2.1 |
+| `xls/date_1904.xlsx` | 86.4 | 138.7 | 32.5 | 3.8 | 1.9 | 0.1 | 2.6 | 3.8 |
+| `xls/euses-cs101-bad-dunn-q1.xls` | 72.2 | 182.8 | 155.9 | 18.2 | 12.5 | 0.2 | 16.1 | 17.3 |
+| `xls/lo-sheets.xls` | 26.4 | 146.6 | 97.1 | 9.3 | 4.7 | 0.1 | 8.0 | 12.3 |
+| `xls/lo-sheets.xlsx` | 216.9 | 308.4 | 98.7 | 12.4 | 6.5 | 0.2 | 10.4 | 13.4 |
+| `xls/number-formats.xls` | 44.2 | 116.7 | 86.0 | 13.1 | 6.5 | 0.1 | 9.4 | 10.3 |
+| `xls/number-formats.xlsx` | 225.5 | 272.3 | 81.5 | 12.0 | 5.9 | 0.1 | 8.8 | 9.8 |
+
+</details>
