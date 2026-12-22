@@ -43,8 +43,14 @@ jobs:
         run: cargo build --locked --all-targets
       - name: Test
         run: cargo test --locked
+      # The serve face is a feature: its unit tests, the HTTP contract and the
+      # fixture contract test run here, and the two bin targets compile.
+      - name: Test (the serve face)
+        run: >-
+          cargo test --locked --features serve --lib serve:: --bins
+          --test serve_http --test serve_contract
       - name: Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets --features serve -- -D warnings
 
   copy-voice:
     name: Copy-voice gate

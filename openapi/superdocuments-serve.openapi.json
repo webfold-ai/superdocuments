@@ -1,0 +1,478 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "superdocuments-serve",
+    "version": "0.10.1",
+    "description": "HTTP conversion API over the superdocuments library: source and upload conversion, synchronous and asynchronous paths, batch, and chunking. All conversion is in-process Rust; there are no model weights and no Python.",
+    "license": { "name": "Apache-2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0" }
+  },
+  "servers": [{ "url": "http://127.0.0.1:8080", "description": "the default bind" }],
+  "security": [],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Liveness: the process answers. No dependency is checked.",
+        "responses": {
+          "200": {
+            "description": "alive",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "ready",
+        "summary": "Readiness: the conversion engine is initialised.",
+        "responses": {
+          "200": {
+            "description": "ready",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } }
+          },
+          "503": {
+            "description": "not ready",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } }
+          }
+        }
+      }
+    },
+    "/version": {
+      "get": {
+        "operationId": "version",
+        "summary": "The crate version and the git revision recorded at build time.",
+        "responses": {
+          "200": {
+            "description": "the build",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Version" } } }
+          }
+        }
+      }
+    },
+    "/capabilities": {
+      "get": {
+        "operationId": "capabilities",
+        "summary": "What this build does: source kinds (wired and follow-up), formats, caps, the chunker's wiring state and the store kind.",
+        "responses": {
+          "200": {
+            "description": "the capabilities document",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Capabilities" } } }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "summary": "This document, byte for byte.",
+        "responses": { "200": { "description": "the OpenAPI contract", "content": { "application/json": {} } } }
+      }
+    },
+    "/v1/convert/source": {
+      "post": {
+        "operationId": "convertSource",
+        "summary": "Convert a document named by a source. Synchronous unless `async` is true; the synchronous wait is bounded by the sync_wait_secs setting, after which the request is answered 202 with a task id.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConvertSourceRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "the conversion, its body byte for byte the library's render",
+            "headers": {
+              "X-Superdocuments-Output": { "schema": { "type": "string" } },
+              "X-Superdocuments-Filename": { "schema": { "type": "string" } },
+              "X-Superdocuments-Source-Kind": { "schema": { "type": "string" } },
+              "X-Superdocuments-Elapsed-Ms": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "text/markdown": { "schema": { "type": "string" } },
+              "application/json": { "schema": { "type": "string" } },
+              "text/plain": { "schema": { "type": "string" } }
+            }
+          },
+          "202": {
+            "description": "accepted as a task (async requested, or the bounded wait expired)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskAccepted" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "422": { "$ref": "#/components/responses/Unprocessable" },
+          "429": { "$ref": "#/components/responses/TooManyJobs" },
+          "502": { "$ref": "#/components/responses/Upstream" }
+        }
+      }
+    },
+    "/v1/convert/file": {
+      "post": {
+        "operationId": "convertFile",
+        "summary": "Convert an uploaded document (multipart/form-data: a `file` part, an optional `options` JSON part and an optional `output` part).",
+        "security": [{ "ApiKeyAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "options": { "type": "string", "description": "ConvertOptions as JSON" },
+                  "output": { "type": "string", "enum": ["markdown", "docling-json", "doctags"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the conversion",
+            "content": {
+              "text/markdown": { "schema": { "type": "string" } },
+              "application/json": { "schema": { "type": "string" } },
+              "text/plain": { "schema": { "type": "string" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "422": { "$ref": "#/components/responses/Unprocessable" }
+        }
+      }
+    },
+    "/v1/status/poll/{id}": {
+      "get": {
+        "operationId": "pollTask",
+        "summary": "A task's state: pending, success or failure.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": {
+          "200": {
+            "description": "the task state",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskStatus" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/v1/result/{id}": {
+      "get": {
+        "operationId": "taskResult",
+        "summary": "A finished task's result, in the same body as the synchronous route. With single_use_results on, the result is served once and then it is gone.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TaskId" }],
+        "responses": {
+          "200": {
+            "description": "the conversion",
+            "content": {
+              "text/markdown": { "schema": { "type": "string" } },
+              "application/json": { "schema": { "type": "string" } },
+              "text/plain": { "schema": { "type": "string" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/NotReady" },
+          "422": { "$ref": "#/components/responses/Unprocessable" },
+          "507": { "$ref": "#/components/responses/StoreBudget" }
+        }
+      }
+    },
+    "/v1/batch": {
+      "post": {
+        "operationId": "batch",
+        "summary": "Convert several documents in one request. Each request is answered on its own: a conversion, a task id or an error; one failure never fails the batch.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BatchRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "one entry per request, in request order",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/BatchEntry" } }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "413": { "$ref": "#/components/responses/TooLarge" }
+        }
+      }
+    },
+    "/v1/chunk/{token_limit}": {
+      "post": {
+        "operationId": "chunk",
+        "summary": "Convert a document to Markdown and split it into chunks of at most token_limit tokens, each carrying its heading context. The chunker is a composition point: until the library chunker is bound this answers 501 chunker_not_wired.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "parameters": [
+          {
+            "name": "token_limit",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChunkRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "the chunks",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChunkResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "422": { "$ref": "#/components/responses/Unprocessable" },
+          "501": {
+            "description": "no chunker is bound in this build",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "mcp",
+        "summary": "The MCP streamable-HTTP endpoint: JSON-RPC 2.0 requests for the convert and chunk tools. A notification is answered 202 with no body.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "description": "a JSON-RPC 2.0 message" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "the JSON-RPC response",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "202": { "description": "a notification: no response" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": { "type": "apiKey", "in": "header", "name": "X-Api-Key" }
+    },
+    "parameters": {
+      "TaskId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" },
+        "description": "the task id returned by an accepted conversion"
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "the request or its source is invalid or refused (named code in the body: invalid_request, invalid_source_path, file_source_disabled, source_kind_not_supported, source_address_refused, batch_limit_exceeded)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "missing or invalid X-Api-Key",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotFound": {
+        "description": "no such task (never created, expired, or already served in single-use mode)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotReady": {
+        "description": "the task exists but has not finished",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "TooLarge": {
+        "description": "the body is over max_request_body_bytes (code body_too_large)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unprocessable": {
+        "description": "the document was understood but refused: conversion_failed, page_limit_exceeded or result_limit_exceeded (a render over max_result_bytes is refused, never truncated)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "TooManyJobs": {
+        "description": "max_concurrent_jobs is reached (code too_many_jobs)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Upstream": {
+        "description": "an http source could not be fetched (code upstream_fetch_failed) or exceeded max_redirect_hops (code too_many_redirects)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "StoreBudget": {
+        "description": "the stored-results budget (max_stored_result_bytes) is exhausted and nothing could be evicted (code store_budget_exhausted)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "properties": { "status": { "type": "string", "example": "ok" } }
+      },
+      "Status": {
+        "type": "object",
+        "properties": { "status": { "type": "string", "example": "ready" } }
+      },
+      "Version": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "git_sha": { "type": "string", "description": "the git revision at build time, or unknown" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "a stable code: unauthorized, invalid_request, invalid_source_path, file_source_disabled, source_read_failed, source_kind_not_supported, source_address_refused, upstream_fetch_failed, too_many_redirects, body_too_large, page_limit_exceeded, conversion_failed, result_limit_exceeded, too_many_jobs, store_budget_exhausted, batch_limit_exceeded, task_not_found, task_not_ready, chunker_not_wired, token_limit_invalid, internal_error"
+              },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "SourceSpec": {
+        "type": "object",
+        "required": ["kind"],
+        "description": "A source. `http` needs `url`; `file` needs `path` (relative, under an allowed root). s3, gcs, azure_blob and google_drive are named follow-ups and are refused with source_kind_not_supported.",
+        "properties": {
+          "kind": { "type": "string", "enum": ["http", "file", "s3", "gcs", "azure_blob", "google_drive"] },
+          "url": { "type": "string", "description": "for http" },
+          "path": { "type": "string", "description": "for file: relative to an allowed root" }
+        },
+        "additionalProperties": true
+      },
+      "ConvertOptions": {
+        "type": "object",
+        "properties": {
+          "output": { "type": "string", "enum": ["markdown", "docling-json", "doctags"], "default": "markdown" },
+          "pretty": { "type": "boolean", "default": false },
+          "ocr": { "type": "boolean", "default": false },
+          "ocr_languages": { "type": "string", "default": "eng" },
+          "ocr_max_pages": { "type": "integer", "default": 20 },
+          "ocr_timeout_secs": { "type": "integer", "default": 120 },
+          "ocr_workers": { "type": "integer", "default": 1 },
+          "extension": { "type": "string", "description": "override the input extension" }
+        }
+      },
+      "ConvertSourceRequest": {
+        "type": "object",
+        "required": ["source"],
+        "properties": {
+          "source": { "$ref": "#/components/schemas/SourceSpec" },
+          "options": { "$ref": "#/components/schemas/ConvertOptions" },
+          "async": { "type": "boolean", "default": false },
+          "wait_secs": { "type": "integer", "minimum": 0, "description": "bounded by the sync_wait_secs setting" }
+        }
+      },
+      "TaskAccepted": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "status": { "type": "string", "example": "pending" }
+        }
+      },
+      "TaskStatus": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "success", "failure"] },
+          "error": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "BatchRequest": {
+        "type": "object",
+        "required": ["requests"],
+        "properties": {
+          "requests": { "type": "array", "items": { "$ref": "#/components/schemas/ConvertSourceRequest" } }
+        }
+      },
+      "BatchEntry": {
+        "type": "object",
+        "properties": {
+          "index": { "type": "integer" },
+          "status": { "type": "string", "enum": ["success", "accepted", "error"] },
+          "content_type": { "type": "string" },
+          "filename": { "type": "string" },
+          "body": { "type": "string", "description": "on success" },
+          "task_id": { "type": "string", "description": "on accepted" },
+          "error": {
+            "type": "object",
+            "description": "on error",
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "ChunkRequest": {
+        "type": "object",
+        "description": "Exactly one of source or content.",
+        "properties": {
+          "source": { "$ref": "#/components/schemas/SourceSpec" },
+          "content": { "type": "string" },
+          "filename": { "type": "string" },
+          "options": { "$ref": "#/components/schemas/ConvertOptions" },
+          "heading_context": { "type": "boolean", "description": "default: the chunk_heading_context setting" }
+        }
+      },
+      "Chunk": {
+        "type": "object",
+        "properties": {
+          "index": { "type": "integer" },
+          "text": { "type": "string" },
+          "heading": { "type": "string", "nullable": true },
+          "heading_path": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "ChunkResponse": {
+        "type": "object",
+        "properties": {
+          "token_limit": { "type": "integer" },
+          "filename": { "type": "string" },
+          "elapsed_ms": { "type": "integer" },
+          "chunks": { "type": "array", "items": { "$ref": "#/components/schemas/Chunk" } }
+        }
+      },
+      "Capabilities": {
+        "type": "object",
+        "properties": {
+          "service": { "type": "string" },
+          "version": { "type": "string" },
+          "git_sha": { "type": "string" },
+          "engine": { "type": "object" },
+          "store": { "type": "object", "description": "kind: in-process" },
+          "chunker": { "type": "object", "description": "wired: boolean, error_code when not" },
+          "source_kinds": { "type": "array", "items": { "type": "object" } },
+          "input_formats": { "type": "array", "items": { "type": "string" } },
+          "output_formats": { "type": "array", "items": { "type": "string" } },
+          "caps": { "type": "object" },
+          "auth": { "type": "object" },
+          "endpoints": { "type": "array", "items": { "type": "object" } },
+          "follow_ups": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,629 @@
+//! Source resolution: an `http` URL (fetched) or a `file` path under a
+//! configured allowed root (read).
+//!
+//! The `http` source is an SSRF surface, so the fetch is guarded (item 370
+//! review round 1): an `http`/`https` scheme allow-list; the host is resolved
+//! and every resolved address is classified - loopback, RFC 1918 private,
+//! link-local (the cloud-metadata class), unspecified and multicast, and their
+//! IPv6 forms (loopback, unique-local, link-local, and IPv4-mapped addresses
+//! classified as their IPv4 address) - REFUSED unless the operator explicitly
+//! sets `allow_private_addresses`; every redirect hop is re-resolved and
+//! re-classified before it is followed, under `max_redirect_hops`; and the
+//! size cap (`max_source_bytes`) is enforced while the body streams. The
+//! connection is pinned to the addresses the guard classified, so a DNS
+//! answer cannot change between the check and the fetch.
+//!
+//! The other docling source kinds (`s3`, `gcs`, `azure_blob`, `google_drive`)
+//! are named follow-ups: a request for them is refused with
+//! `source_kind_not_supported`, and `/capabilities` lists them as not wired.
+
+use std::io::Read as _;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use url::{Host, Url};
+
+use crate::serve::error::ApiError;
+use crate::serve::state::AppState;
+
+/// The bytes of a resolved source, with the name the converter sees.
+#[derive(Debug, Clone)]
+pub struct FetchedSource {
+    /// The document bytes.
+    pub bytes: Vec<u8>,
+    /// The name used for extension detection and DoclingDocument provenance.
+    pub filename: String,
+    /// `http` or `file`.
+    pub kind: &'static str,
+}
+
+/// One resolved host: the addresses the address-class guard classifies, and
+/// the addresses the client connects to. In production they are the same
+/// addresses (the guard pins the connection to what it checked, so DNS cannot
+/// answer differently between the check and the fetch). Tests point `connect`
+/// at a local mock while `classified` keeps the production answer.
+#[derive(Debug, Clone)]
+pub struct ResolvedHost {
+    /// Every address the host resolved to; all of them must be allowed.
+    pub classified: Vec<IpAddr>,
+    /// The addresses the client connects to (the URL's port included).
+    pub connect: Vec<SocketAddr>,
+}
+
+/// The host resolver the `http` source uses (a seam for tests; production
+/// uses the system resolver).
+pub type HostResolver = Arc<dyn Fn(&str, u16) -> Result<ResolvedHost, String> + Send + Sync>;
+
+/// The production resolver: the system's own address resolution. It blocks,
+/// so the caller runs it on a blocking thread.
+pub fn default_resolver() -> HostResolver {
+    Arc::new(|host, port| {
+        let target = format!("{host}:{port}");
+        let addrs: Vec<SocketAddr> = target
+            .to_socket_addrs()
+            .map_err(|error| format!("cannot resolve {host}: {error}"))?
+            .collect();
+        Ok(ResolvedHost {
+            classified: addrs.iter().map(|addr| addr.ip()).collect(),
+            connect: addrs,
+        })
+    })
+}
+
+/// The refused address classes, by name. IPv4: loopback, RFC 1918 private,
+/// link-local (the cloud-metadata class), unspecified and multicast. IPv6:
+/// loopback, unique-local, link-local, unspecified and multicast, plus the
+/// IPv4-mapped forms (classified as their IPv4 address).
+fn refused_class(ip: IpAddr) -> Option<&'static str> {
+    match ip {
+        IpAddr::V4(v4) => refused_class_v4(v4),
+        IpAddr::V6(v6) => refused_class_v6(v6),
+    }
+}
+
+fn refused_class_v4(ip: Ipv4Addr) -> Option<&'static str> {
+    if ip.is_loopback() {
+        Some("loopback")
+    } else if ip.is_private() {
+        Some("private (RFC 1918)")
+    } else if ip.is_link_local() {
+        Some("link-local")
+    } else if ip.is_unspecified() {
+        Some("unspecified")
+    } else if ip.is_multicast() {
+        Some("multicast")
+    } else {
+        None
+    }
+}
+
+fn refused_class_v6(ip: Ipv6Addr) -> Option<&'static str> {
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return refused_class_v4(v4);
+    }
+    let octets = ip.octets();
+    if ip.is_loopback() {
+        Some("loopback")
+    } else if (octets[0] & 0xfe) == 0xfc {
+        // fc00::/7: unique-local.
+        Some("unique-local")
+    } else if octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80 {
+        // fe80::/10: link-local.
+        Some("link-local")
+    } else if ip.is_unspecified() {
+        Some("unspecified")
+    } else if ip.is_multicast() {
+        Some("multicast")
+    } else {
+        None
+    }
+}
+
+/// The classes `allow_private_addresses` turns on (an explicit operator
+/// choice for self-hosted internal sources): loopback, the RFC 1918 private
+/// ranges, link-local, and the IPv6 unique-local and link-local forms.
+/// Unspecified and multicast stay refused even with the setting: no HTTP
+/// target is ever the zero address or a multicast group.
+fn allowed_when_private(class: &str) -> bool {
+    matches!(
+        class,
+        "loopback" | "private (RFC 1918)" | "link-local" | "unique-local"
+    )
+}
+
+/// Parse a source URL and enforce the scheme allow-list: `http` and `https`
+/// only (`file`, `ftp`, `data`, `gopher` and everything else is refused).
+fn parse_source_url(raw: &str) -> Result<Url, ApiError> {
+    let url = Url::parse(raw).map_err(|error| {
+        ApiError::invalid(format!("the source url is not a valid URL: {error}"))
+    })?;
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err(ApiError::invalid(format!(
+            "an http source url must be http:// or https://, not {:?}",
+            url.scheme()
+        )));
+    }
+    Ok(url)
+}
+
+/// Resolve (or parse) the URL's host and classify every address. Returns the
+/// resolved shape, or the refusal naming the class and the setting.
+async fn resolve_and_classify(state: &Arc<AppState>, url: &Url) -> Result<ResolvedHost, ApiError> {
+    let host_display = url.host_str().unwrap_or_default().to_string();
+    let port = url.port_or_known_default().unwrap_or(80);
+    let resolved = match url.host() {
+        Some(Host::Ipv4(ip)) => ResolvedHost {
+            classified: vec![IpAddr::V4(ip)],
+            connect: vec![SocketAddr::new(IpAddr::V4(ip), port)],
+        },
+        Some(Host::Ipv6(ip)) => ResolvedHost {
+            classified: vec![IpAddr::V6(ip)],
+            connect: vec![SocketAddr::new(IpAddr::V6(ip), port)],
+        },
+        Some(Host::Domain(name)) => {
+            let name = name.to_string();
+            let resolver = state.engine.resolver.clone();
+            tokio::task::spawn_blocking(move || resolver(&name, port))
+                .await
+                .map_err(|error| {
+                    ApiError::new(
+                        StatusCode::BAD_GATEWAY,
+                        "upstream_fetch_failed",
+                        format!("resolving the source host failed: {error}"),
+                    )
+                })?
+                .map_err(|error| {
+                    ApiError::new(StatusCode::BAD_GATEWAY, "upstream_fetch_failed", error)
+                })?
+        }
+        None => return Err(ApiError::invalid("the source url has no host")),
+    };
+    if resolved.classified.is_empty() {
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "upstream_fetch_failed",
+            format!("the source host {host_display:?} resolved to no address"),
+        ));
+    }
+    let private_ok = state.settings.allow_private_addresses;
+    for ip in &resolved.classified {
+        if let Some(class) = refused_class(*ip) {
+            if private_ok && allowed_when_private(class) {
+                continue;
+            }
+            return Err(ApiError::source_address_refused(class, &host_display));
+        }
+    }
+    Ok(resolved)
+}
+
+/// Resolve one source description. `params` is the request's source object
+/// (for example `{"kind": "http", "url": "..."}`).
+pub async fn resolve_source(
+    state: &Arc<AppState>,
+    kind: &str,
+    params: &serde_json::Map<String, serde_json::Value>,
+) -> Result<FetchedSource, ApiError> {
+    match kind {
+        "http" => {
+            let url = params
+                .get("url")
+                .and_then(|value| value.as_str())
+                .ok_or_else(|| ApiError::invalid("an http source needs a `url` string"))?;
+            fetch_http(state, url).await
+        }
+        "file" => {
+            let path = params
+                .get("path")
+                .and_then(|value| value.as_str())
+                .ok_or_else(|| ApiError::invalid("a file source needs a `path` string"))?;
+            read_file(state, path)
+        }
+        "s3" | "gcs" | "azure_blob" | "google_drive" => Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "source_kind_not_supported",
+            format!(
+                "source kind {kind:?} is a named follow-up, not wired in this build; \
+                 this build serves `http` and `file` (see /capabilities)"
+            ),
+        )),
+        other => Err(ApiError::invalid(format!(
+            "unknown source kind {other:?}; this build serves `http` and `file`"
+        ))),
+    }
+}
+
+/// Fetch an `http(s)` URL through the address-class guard, bounded by
+/// `max_source_bytes` and `fetch_timeout_secs`, following at most
+/// `max_redirect_hops` redirects and re-classifying every hop. The timeout
+/// applies per hop, so the total stays bounded by
+/// (max_redirect_hops + 1) x fetch_timeout_secs.
+pub async fn fetch_http(state: &Arc<AppState>, raw: &str) -> Result<FetchedSource, ApiError> {
+    let settings = &state.settings;
+    let mut url = parse_source_url(raw)?;
+    let mut hops = 0usize;
+    loop {
+        // The guard runs before every request - including every redirect hop.
+        // A refused class never leaves the process.
+        let resolved = resolve_and_classify(state, &url).await?;
+        let host = url.host_str().unwrap_or_default().to_string();
+        let mut builder = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(settings.fetch_timeout_secs))
+            .user_agent(concat!("superdocuments-serve/", env!("CARGO_PKG_VERSION")))
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy();
+        if !resolved.connect.is_empty() {
+            // Pin the connection to the addresses the guard just classified.
+            builder = builder.resolve_to_addrs(&host, &resolved.connect);
+        }
+        let client = builder.build().map_err(|error| {
+            ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                format!("cannot build the http client: {error}"),
+            )
+        })?;
+        let response = client.get(url.clone()).send().await.map_err(|error| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "upstream_fetch_failed",
+                format!("fetching the source failed: {error}"),
+            )
+        })?;
+        if response.status().is_redirection() {
+            hops += 1;
+            if hops > settings.max_redirect_hops {
+                return Err(ApiError::too_many_redirects(settings.max_redirect_hops));
+            }
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .ok_or_else(|| {
+                    ApiError::new(
+                        StatusCode::BAD_GATEWAY,
+                        "upstream_fetch_failed",
+                        "the source answered a redirect without a Location header",
+                    )
+                })?;
+            url = url.join(location).map_err(|error| {
+                ApiError::new(
+                    StatusCode::BAD_GATEWAY,
+                    "upstream_fetch_failed",
+                    format!("the redirect target is not a valid URL: {error}"),
+                )
+            })?;
+            if url.scheme() != "http" && url.scheme() != "https" {
+                return Err(ApiError::invalid(format!(
+                    "a redirect must stay within http(s), not {:?}",
+                    url.scheme()
+                )));
+            }
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err(ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "upstream_fetch_failed",
+                format!("the source answered HTTP {}", response.status().as_u16()),
+            ));
+        }
+        if let Some(length) = response.content_length() {
+            if length as usize > settings.max_source_bytes {
+                return Err(ApiError::body_too_large(
+                    settings.max_source_bytes,
+                    Some(length as usize),
+                ));
+            }
+        }
+        // The size cap is enforced while the body streams: the fetch aborts
+        // the moment the bytes read pass the cap, whatever the declared
+        // length said.
+        let mut bytes = Vec::new();
+        let mut response = response;
+        while let Some(chunk) = response.chunk().await.map_err(|error| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "upstream_fetch_failed",
+                format!("reading the source failed: {error}"),
+            )
+        })? {
+            if bytes.len() + chunk.len() > settings.max_source_bytes {
+                return Err(ApiError::body_too_large(
+                    settings.max_source_bytes,
+                    Some(bytes.len() + chunk.len()),
+                ));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let filename = url_filename(url.as_str());
+        return Ok(FetchedSource {
+            bytes,
+            filename,
+            kind: "http",
+        });
+    }
+}
+
+/// Read a `file` source: a relative path under one of `allowed_file_roots`.
+///
+/// The path is refused when it is absolute, when it holds a `..` component, or
+/// when it resolves (after symlinks) outside every allowed root. The read is
+/// bounded by `max_request_body_bytes`: a file over the cap is refused before
+/// it is read whole (the conversion would refuse it afterwards anyway).
+pub fn read_file(state: &Arc<AppState>, path: &str) -> Result<FetchedSource, ApiError> {
+    let settings = &state.settings;
+    if settings.allowed_file_roots.is_empty() {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "file_source_disabled",
+            "no allowed_file_roots are configured, so file sources are disabled",
+        ));
+    }
+    let requested = Path::new(path);
+    if requested.is_absolute() {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_source_path",
+            "a file source path must be relative to an allowed root, not absolute",
+        ));
+    }
+    if requested.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_source_path",
+            "a file source path must not contain `..`, a root, or a prefix",
+        ));
+    }
+    let mut refusal = None;
+    for root in &settings.allowed_file_roots {
+        let root = root.canonicalize().map_err(|error| {
+            ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                format!("allowed_file_roots entry {}: {error}", root.display()),
+            )
+        })?;
+        let candidate = root.join(requested);
+        let resolved = match candidate.canonicalize() {
+            Ok(resolved) => resolved,
+            Err(error) => {
+                refusal = Some(format!("{}: {error}", candidate.display()));
+                continue;
+            }
+        };
+        if !resolved.starts_with(&root) {
+            continue;
+        }
+        let cap = settings.max_request_body_bytes;
+        let bytes = {
+            let file = std::fs::File::open(&resolved).map_err(|error| {
+                ApiError::new(
+                    StatusCode::BAD_REQUEST,
+                    "source_read_failed",
+                    format!("reading the source failed: {error}"),
+                )
+            })?;
+            let mut bytes = Vec::new();
+            file.take(cap.saturating_add(1) as u64)
+                .read_to_end(&mut bytes)
+                .map_err(|error| {
+                    ApiError::new(
+                        StatusCode::BAD_REQUEST,
+                        "source_read_failed",
+                        format!("reading the source failed: {error}"),
+                    )
+                })?;
+            bytes
+        };
+        if bytes.len() > cap {
+            return Err(ApiError::body_too_large(cap, Some(bytes.len())));
+        }
+        return Ok(FetchedSource {
+            bytes,
+            filename: resolved.to_string_lossy().into_owned(),
+            kind: "file",
+        });
+    }
+    Err(ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "invalid_source_path",
+        match refusal {
+            Some(detail) => format!("the source is not a readable file: {detail}"),
+            None => "the source resolves outside every allowed root".to_string(),
+        },
+    ))
+}
+
+/// The filename a URL suggests: the last segment of its path, else `download`.
+fn url_filename(url: &str) -> String {
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let path = path.split_once('/').map(|(_, path)| path).unwrap_or("");
+    let last = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    if last.is_empty() {
+        "download".to_string()
+    } else {
+        last.to_string()
+    }
+}
+
+/// Canonicalise a root for display in `/capabilities` (never a secret).
+pub fn display_root(root: &Path) -> String {
+    let root: PathBuf = root.to_path_buf();
+    root.canonicalize()
+        .unwrap_or(root)
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::serve::chunk::StubChunker;
+    use crate::serve::settings::Settings;
+    use crate::serve::{AppState, Engine};
+    use std::collections::HashMap;
+
+    fn seam(entries: &[(&'static str, Vec<IpAddr>)]) -> HostResolver {
+        let map: HashMap<String, ResolvedHost> = entries
+            .iter()
+            .map(|(name, ips)| {
+                (
+                    (*name).to_string(),
+                    ResolvedHost {
+                        classified: ips.clone(),
+                        connect: Vec::new(),
+                    },
+                )
+            })
+            .collect();
+        Arc::new(move |host: &str, _port: u16| {
+            map.get(host)
+                .cloned()
+                .ok_or_else(|| format!("unresolved in the test seam: {host}"))
+        })
+    }
+
+    fn state_with(settings: Settings, resolver: HostResolver) -> Arc<AppState> {
+        let engine =
+            Engine::with_resolver(&settings, Arc::new(StubChunker), resolver).expect("engine");
+        AppState::new(settings, engine)
+    }
+
+    fn default_state(resolver: HostResolver) -> Arc<AppState> {
+        state_with(Settings::default(), resolver)
+    }
+
+    #[test]
+    fn the_classifier_refuses_every_named_class() {
+        let refused: [(IpAddr, &str); 13] = [
+            ("127.0.0.1".parse().unwrap(), "loopback"),
+            ("127.8.8.8".parse().unwrap(), "loopback"),
+            ("10.1.2.3".parse().unwrap(), "private (RFC 1918)"),
+            ("172.16.0.1".parse().unwrap(), "private (RFC 1918)"),
+            ("172.31.255.255".parse().unwrap(), "private (RFC 1918)"),
+            ("192.168.5.5".parse().unwrap(), "private (RFC 1918)"),
+            ("169.254.169.254".parse().unwrap(), "link-local"),
+            ("0.0.0.0".parse().unwrap(), "unspecified"),
+            ("224.0.0.1".parse().unwrap(), "multicast"),
+            ("::1".parse().unwrap(), "loopback"),
+            ("fd00::5".parse().unwrap(), "unique-local"),
+            ("fe80::1".parse().unwrap(), "link-local"),
+            ("ff02::1".parse().unwrap(), "multicast"),
+        ];
+        for (ip, class) in refused {
+            assert_eq!(refused_class(ip), Some(class), "{ip}");
+        }
+        // An IPv4-mapped address is classified as its IPv4 address.
+        assert_eq!(
+            refused_class("::ffff:127.0.0.1".parse().unwrap()),
+            Some("loopback")
+        );
+        assert_eq!(
+            refused_class("::ffff:10.0.0.9".parse().unwrap()),
+            Some("private (RFC 1918)")
+        );
+        // Public addresses pass.
+        for ip in ["8.8.8.8", "203.0.113.7", "2606:4700::6810:84e5"] {
+            assert_eq!(refused_class(ip.parse().unwrap()), None, "{ip}");
+        }
+    }
+
+    #[test]
+    fn the_scheme_allow_list_takes_http_and_https_only() {
+        for raw in [
+            "file:///etc/passwd",
+            "ftp://x/y",
+            "data:text/plain,x",
+            "gopher://x",
+        ] {
+            let error = parse_source_url(raw).expect_err(raw);
+            assert_eq!(error.code, "invalid_request");
+            assert!(error.message.contains("http:// or https://"), "{error}");
+        }
+        for raw in ["http://example.org/a.md", "https://example.org/a.md"] {
+            assert!(parse_source_url(raw).is_ok(), "{raw}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_loopback_literal_is_refused_before_it_is_dialled() {
+        let state = default_state(default_resolver());
+        let error = fetch_http(&state, "http://127.0.0.1:9/loop.md")
+            .await
+            .expect_err("loopback");
+        assert_eq!(error.code, "source_address_refused");
+        assert!(error.message.contains("loopback"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_name_resolving_to_a_private_address_is_refused() {
+        let resolver = seam(&[("private.test", vec!["10.0.0.9".parse().unwrap()])]);
+        let state = default_state(resolver);
+        let error = fetch_http(&state, "http://private.test/doc.md")
+            .await
+            .expect_err("private");
+        assert_eq!(error.code, "source_address_refused");
+        assert!(error.message.contains("private (RFC 1918)"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn the_private_setting_allows_the_refused_classes_but_never_multicast() {
+        let settings = Settings {
+            allow_private_addresses: true,
+            ..Settings::default()
+        };
+        let resolver = seam(&[
+            ("private.test", vec!["10.0.0.9".parse().unwrap()]),
+            ("v6.test", vec!["fd00::5".parse().unwrap()]),
+            ("multi.test", vec!["224.0.0.1".parse().unwrap()]),
+        ]);
+        let state = state_with(settings, resolver);
+        // The private classes pass the guard (the connection itself fails
+        // against the seam's empty answer - the point is the guard said yes).
+        let error = fetch_http(&state, "http://private.test/doc.md")
+            .await
+            .expect_err("the seam resolves to nothing to dial");
+        assert_eq!(error.code, "upstream_fetch_failed", "{error}");
+        let error = fetch_http(&state, "http://v6.test/doc.md")
+            .await
+            .expect_err("the seam resolves to nothing to dial");
+        assert_eq!(error.code, "upstream_fetch_failed", "{error}");
+        // Multicast stays refused with the setting on.
+        let error = fetch_http(&state, "http://multi.test/doc.md")
+            .await
+            .expect_err("multicast");
+        assert_eq!(error.code, "source_address_refused", "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_mixed_dns_answer_is_refused_when_any_address_is_refused() {
+        let resolver = seam(&[(
+            "mixed.test",
+            vec!["203.0.113.7".parse().unwrap(), "10.0.0.9".parse().unwrap()],
+        )]);
+        let state = default_state(resolver);
+        let error = fetch_http(&state, "http://mixed.test/doc.md")
+            .await
+            .expect_err("mixed answer");
+        assert_eq!(error.code, "source_address_refused");
+    }
+
+    #[test]
+    fn a_url_filename_is_its_last_segment() {
+        assert_eq!(
+            url_filename("https://example.org/a/report.pdf?x=1"),
+            "report.pdf"
+        );
+        assert_eq!(url_filename("https://example.org/a/"), "a");
+        assert_eq!(url_filename("https://example.org"), "download");
+    }
+}
