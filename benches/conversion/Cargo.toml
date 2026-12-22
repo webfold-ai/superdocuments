@@ -13,8 +13,9 @@ superdocuments = { path = "../.." }
 # The incumbent for the document tracks, pinned so a receipt can be re-run against the same code
 # (firecrawl/anydoc main, v0.2.5, 2026-11-18).
 anydoc = { git = "https://github.com/firecrawl/anydoc", rev = "6feb6c2aedd69b97fa8af112ffeb187dcf79986e" }
-# BLAKE3 for the caller-pre-hashed cache configuration. The crate's own dependency at its own
-# revision, so one copy of apeiron is built.
+# BLAKE3 for the caller-pre-hashed cache configuration, at the revision this harness pinned for
+# it. This standalone workspace carries two apeiron sources: this one, and the library's v0.2.0
+# tag through the path dependency. Both are left as they are.
 apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "1c3d4a1da565cde409f6f3cb343086aa6853eb9c" }
 serde_json = "1"
 sha2 = "0.10"
