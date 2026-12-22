@@ -1,0 +1,2162 @@
+{
+  "bench": "renders",
+  "contract": "hot render latency on one typed document per fixture, output consumed by black_box; median of sample means; Markdown is convert_bytes on the same bytes",
+  "fixtures": 106,
+  "iterations": 5,
+  "render_over_markdown": {
+    "chunks": 0.30239815803708897,
+    "html_split_page": 0.18871797716964647,
+    "latex": 0.13147565085925908,
+    "markdown": 1.0,
+    "text": 0.07129284158841562,
+    "typed": 2.9087201964020695,
+    "vtt": 0.00889079989458646,
+    "yaml": 1.4540133431349433
+  },
+  "rows": [
+    {
+      "chunks_us": 13.860399999999998,
+      "extension": "md",
+      "fixture": "README.md",
+      "html_split_page_us": 4.338399999999999,
+      "input_bytes": 835,
+      "latex_us": 2.7214,
+      "markdown_output_bytes": 835,
+      "markdown_us": 0.4828,
+      "status": "ok",
+      "text_us": 1.5268000000000002,
+      "tokens": {
+        "approx": 236,
+        "chars": 796,
+        "words": 98
+      },
+      "typed_us": 26.1298,
+      "vtt_us": 0.2226,
+      "yaml_us": 39.2488
+    },
+    {
+      "chunks_us": 17.325,
+      "extension": "md",
+      "fixture": "au-register/README.md",
+      "html_split_page_us": 11.211400000000001,
+      "input_bytes": 2321,
+      "latex_us": 4.9174,
+      "markdown_output_bytes": 2321,
+      "markdown_us": 1.092,
+      "status": "ok",
+      "text_us": 1.3006,
+      "tokens": {
+        "approx": 775,
+        "chars": 2294,
+        "words": 229
+      },
+      "typed_us": 33.3756,
+      "vtt_us": 0.2124,
+      "yaml_us": 53.51800000000001
+    },
+    {
+      "chunks_us": 1.5230000000000001,
+      "extension": "pdf",
+      "fixture": "au-register/census-amendment-ordinance-1981-p1.pdf",
+      "html_split_page_us": 0.9638,
+      "input_bytes": 283406,
+      "latex_us": 1.2162,
+      "markdown_output_bytes": 74,
+      "markdown_us": 1937.1134000000002,
+      "status": "ok",
+      "text_us": 0.35459999999999997,
+      "tokens": {
+        "approx": 23,
+        "chars": 72,
+        "words": 7
+      },
+      "typed_us": 3029.0629999999996,
+      "vtt_us": 0.06999999999999999,
+      "yaml_us": 9.919
+    },
+    {
+      "chunks_us": 28.383999999999997,
+      "extension": "doc",
+      "fixture": "au-register/census-regulations-1909-05-26.doc",
+      "html_split_page_us": 7.141800000000001,
+      "input_bytes": 15107,
+      "latex_us": 5.1536,
+      "markdown_output_bytes": 1574,
+      "markdown_us": 162.678,
+      "status": "ok",
+      "text_us": 2.1562,
+      "tokens": {
+        "approx": 441,
+        "chars": 1547,
+        "words": 243
+      },
+      "typed_us": 258.901,
+      "vtt_us": 0.3946,
+      "yaml_us": 54.670399999999994
+    },
+    {
+      "chunks_us": 6.3420000000000005,
+      "extension": "bib",
+      "fixture": "bibtex/basic.bib",
+      "html_split_page_us": 2.7212,
+      "input_bytes": 907,
+      "latex_us": 2.3848,
+      "markdown_output_bytes": 487,
+      "markdown_us": 15.527600000000001,
+      "status": "ok",
+      "text_us": 1.1762000000000001,
+      "tokens": {
+        "approx": 146,
+        "chars": 449,
+        "words": 66
+      },
+      "typed_us": 41.942,
+      "vtt_us": 0.1442,
+      "yaml_us": 17.962
+    },
+    {
+      "chunks_us": 8.9452,
+      "extension": "bib",
+      "fixture": "bibtex/crossref-biblatex.bib",
+      "html_split_page_us": 3.3984,
+      "input_bytes": 1113,
+      "latex_us": 3.1380000000000003,
+      "markdown_output_bytes": 627,
+      "markdown_us": 26.286,
+      "status": "ok",
+      "text_us": 1.4305999999999999,
+      "tokens": {
+        "approx": 203,
+        "chars": 593,
+        "words": 73
+      },
+      "typed_us": 49.993,
+      "vtt_us": 0.16840000000000002,
+      "yaml_us": 21.553
+    },
+    {
+      "chunks_us": 8.2376,
+      "extension": "bib",
+      "fixture": "bibtex/malformed.bib",
+      "html_split_page_us": 3.2444,
+      "input_bytes": 567,
+      "latex_us": 4.2682,
+      "markdown_output_bytes": 284,
+      "markdown_us": 10.6504,
+      "status": "ok",
+      "text_us": 2.0862000000000003,
+      "tokens": {
+        "approx": 83,
+        "chars": 238,
+        "words": 36
+      },
+      "typed_us": 46.388400000000004,
+      "vtt_us": 0.2464,
+      "yaml_us": 30.2034
+    },
+    {
+      "chunks_us": 1.5508000000000002,
+      "extension": "bib",
+      "fixture": "bibtex/names-and-pages.bib",
+      "html_split_page_us": 1.3965999999999998,
+      "input_bytes": 356,
+      "latex_us": 0.7774,
+      "markdown_output_bytes": 241,
+      "markdown_us": 13.908599999999998,
+      "status": "ok",
+      "text_us": 0.33859999999999996,
+      "tokens": {
+        "approx": 97,
+        "chars": 229,
+        "words": 48
+      },
+      "typed_us": 22.948,
+      "vtt_us": 0.039999999999999994,
+      "yaml_us": 10.424000000000001
+    },
+    {
+      "chunks_us": 5.9514000000000005,
+      "extension": "bib",
+      "fixture": "bibtex/strings-accents.bib",
+      "html_split_page_us": 2.4586,
+      "input_bytes": 1126,
+      "latex_us": 2.118,
+      "markdown_output_bytes": 490,
+      "markdown_us": 22.6892,
+      "status": "ok",
+      "text_us": 0.9438000000000001,
+      "tokens": {
+        "approx": 161,
+        "chars": 448,
+        "words": 70
+      },
+      "typed_us": 48.504400000000004,
+      "vtt_us": 0.11620000000000001,
+      "yaml_us": 17.429399999999998
+    },
+    {
+      "chunks_us": 7.8188,
+      "extension": "pdf",
+      "fixture": "borderless-table.pdf",
+      "html_split_page_us": 4.3002,
+      "input_bytes": 1888,
+      "latex_us": 1.9777999999999998,
+      "markdown_output_bytes": 341,
+      "markdown_us": 84.68539999999999,
+      "status": "ok",
+      "text_us": 1.2964,
+      "tokens": {
+        "approx": 159,
+        "chars": 342,
+        "words": 30
+      },
+      "typed_us": 94.8248,
+      "vtt_us": 0.1944,
+      "yaml_us": 20.966
+    },
+    {
+      "chunks_us": 5.252,
+      "extension": "tex",
+      "fixture": "latex/accents.tex",
+      "html_split_page_us": 3.2,
+      "input_bytes": 360,
+      "latex_us": 1.4928000000000001,
+      "markdown_output_bytes": 243,
+      "markdown_us": 11.1434,
+      "status": "ok",
+      "text_us": 0.6412,
+      "tokens": {
+        "approx": 79,
+        "chars": 214,
+        "words": 37
+      },
+      "typed_us": 14.654,
+      "vtt_us": 0.1282,
+      "yaml_us": 23.3064
+    },
+    {
+      "chunks_us": 9.448,
+      "extension": "tex",
+      "fixture": "latex/article-basic.tex",
+      "html_split_page_us": 3.6050000000000004,
+      "input_bytes": 676,
+      "latex_us": 2.593,
+      "markdown_output_bytes": 530,
+      "markdown_us": 14.4194,
+      "status": "ok",
+      "text_us": 1.467,
+      "tokens": {
+        "approx": 109,
+        "chars": 333,
+        "words": 50
+      },
+      "typed_us": 35.5676,
+      "vtt_us": 0.28040000000000004,
+      "yaml_us": 32.4898
+    },
+    {
+      "chunks_us": 4.3604,
+      "extension": "tex",
+      "fixture": "latex/booktabs.tex",
+      "html_split_page_us": 5.2522,
+      "input_bytes": 773,
+      "latex_us": 3.5148,
+      "markdown_output_bytes": 315,
+      "markdown_us": 17.7238,
+      "status": "ok",
+      "text_us": 2.4546,
+      "tokens": {
+        "approx": 97,
+        "chars": 228,
+        "words": 53
+      },
+      "typed_us": 50.632400000000004,
+      "vtt_us": 0.066,
+      "yaml_us": 48.4122
+    },
+    {
+      "chunks_us": 3.8372,
+      "extension": "tex",
+      "fixture": "latex/citations.tex",
+      "html_split_page_us": 2.1399999999999997,
+      "input_bytes": 453,
+      "latex_us": 1.6392000000000002,
+      "markdown_output_bytes": 277,
+      "markdown_us": 8.6144,
+      "status": "ok",
+      "text_us": 0.8196000000000001,
+      "tokens": {
+        "approx": 91,
+        "chars": 265,
+        "words": 37
+      },
+      "typed_us": 18.416999999999998,
+      "vtt_us": 0.24860000000000002,
+      "yaml_us": 17.221
+    },
+    {
+      "chunks_us": 8.32,
+      "extension": "tex",
+      "fixture": "latex/figures.tex",
+      "html_split_page_us": 3.8532,
+      "input_bytes": 975,
+      "latex_us": 2.5128,
+      "markdown_output_bytes": 462,
+      "markdown_us": 25.4286,
+      "status": "ok",
+      "text_us": 1.4267999999999998,
+      "tokens": {
+        "approx": 125,
+        "chars": 338,
+        "words": 43
+      },
+      "typed_us": 45.891200000000005,
+      "vtt_us": 0.2806,
+      "yaml_us": 27.296
+    },
+    {
+      "chunks_us": 3.6567999999999996,
+      "extension": "tex",
+      "fixture": "latex/fragment.tex",
+      "html_split_page_us": 1.9898000000000002,
+      "input_bytes": 178,
+      "latex_us": 1.3284,
+      "markdown_output_bytes": 109,
+      "markdown_us": 4.183999999999999,
+      "status": "ok",
+      "text_us": 0.9418000000000001,
+      "tokens": {
+        "approx": 30,
+        "chars": 98,
+        "words": 16
+      },
+      "typed_us": 20.0982,
+      "vtt_us": 0.1582,
+      "yaml_us": 29.774800000000006
+    },
+    {
+      "chunks_us": 1.4308,
+      "extension": "tex",
+      "fixture": "latex/inputs/sec-intro.tex",
+      "html_split_page_us": 0.8997999999999999,
+      "input_bytes": 62,
+      "latex_us": 0.563,
+      "markdown_output_bytes": 55,
+      "markdown_us": 1.7774,
+      "status": "ok",
+      "text_us": 0.3266,
+      "tokens": {
+        "approx": 15,
+        "chars": 52,
+        "words": 9
+      },
+      "typed_us": 4.8894,
+      "vtt_us": 0.0682,
+      "yaml_us": 8.8168
+    },
+    {
+      "chunks_us": 7.883,
+      "extension": "tex",
+      "fixture": "latex/lists.tex",
+      "html_split_page_us": 3.8269999999999995,
+      "input_bytes": 362,
+      "latex_us": 2.533,
+      "markdown_output_bytes": 182,
+      "markdown_us": 7.8008,
+      "status": "ok",
+      "text_us": 1.9018000000000002,
+      "tokens": {
+        "approx": 55,
+        "chars": 166,
+        "words": 30
+      },
+      "typed_us": 29.889,
+      "vtt_us": 0.2786,
+      "yaml_us": 32.8788
+    },
+    {
+      "chunks_us": 7.359999999999999,
+      "extension": "tex",
+      "fixture": "latex/macros.tex",
+      "html_split_page_us": 2.4806,
+      "input_bytes": 719,
+      "latex_us": 1.9096,
+      "markdown_output_bytes": 324,
+      "markdown_us": 16.5998,
+      "status": "ok",
+      "text_us": 0.8576,
+      "tokens": {
+        "approx": 122,
+        "chars": 289,
+        "words": 42
+      },
+      "typed_us": 36.626,
+      "vtt_us": 0.1682,
+      "yaml_us": 18.5412
+    },
+    {
+      "chunks_us": 1.3284,
+      "extension": "tex",
+      "fixture": "latex/main-with-input.tex",
+      "html_split_page_us": 0.9298,
+      "input_bytes": 124,
+      "latex_us": 0.487,
+      "markdown_output_bytes": 43,
+      "markdown_us": 2.0178,
+      "status": "ok",
+      "text_us": 0.3508,
+      "tokens": {
+        "approx": 13,
+        "chars": 40,
+        "words": 7
+      },
+      "typed_us": 9.468,
+      "vtt_us": 0.07220000000000001,
+      "yaml_us": 10.6902
+    },
+    {
+      "chunks_us": 25.0778,
+      "extension": "tex",
+      "fixture": "latex/math.tex",
+      "html_split_page_us": 7.919000000000001,
+      "input_bytes": 572,
+      "latex_us": 6.534400000000001,
+      "markdown_output_bytes": 415,
+      "markdown_us": 13.227200000000002,
+      "status": "ok",
+      "text_us": 3.9012000000000002,
+      "tokens": {
+        "approx": 186,
+        "chars": 380,
+        "words": 66
+      },
+      "typed_us": 53.3134,
+      "vtt_us": 0.6931999999999999,
+      "yaml_us": 42.487
+    },
+    {
+      "chunks_us": 2.5888,
+      "extension": "bib",
+      "fixture": "latex/paper-short.bib",
+      "html_split_page_us": 1.641,
+      "input_bytes": 521,
+      "latex_us": 1.8958000000000002,
+      "markdown_output_bytes": 333,
+      "markdown_us": 16.639599999999998,
+      "status": "ok",
+      "text_us": 0.5090000000000001,
+      "tokens": {
+        "approx": 105,
+        "chars": 316,
+        "words": 37
+      },
+      "typed_us": 30.514000000000003,
+      "vtt_us": 0.0662,
+      "yaml_us": 11.447799999999999
+    },
+    {
+      "chunks_us": 35.4336,
+      "extension": "md",
+      "fixture": "latex/paper-short.converted.md",
+      "html_split_page_us": 12.3012,
+      "input_bytes": 1948,
+      "latex_us": 10.6602,
+      "markdown_output_bytes": 1948,
+      "markdown_us": 1.0222,
+      "status": "ok",
+      "text_us": 5.5526,
+      "tokens": {
+        "approx": 548,
+        "chars": 1415,
+        "words": 193
+      },
+      "typed_us": 79.0784,
+      "vtt_us": 0.6392,
+      "yaml_us": 94.5338
+    },
+    {
+      "chunks_us": 30.135200000000005,
+      "extension": "tex",
+      "fixture": "latex/paper-short.tex",
+      "html_split_page_us": 12.848400000000002,
+      "input_bytes": 2695,
+      "latex_us": 8.7208,
+      "markdown_output_bytes": 1599,
+      "markdown_us": 91.9212,
+      "status": "ok",
+      "text_us": 4.747,
+      "tokens": {
+        "approx": 440,
+        "chars": 1085,
+        "words": 155
+      },
+      "typed_us": 188.94,
+      "vtt_us": 0.5429999999999999,
+      "yaml_us": 72.90279999999998
+    },
+    {
+      "chunks_us": 30.490200000000005,
+      "extension": "tex",
+      "fixture": "latex/pictures.tex",
+      "html_split_page_us": 9.6262,
+      "input_bytes": 1162,
+      "latex_us": 4.3682,
+      "markdown_output_bytes": 1075,
+      "markdown_us": 23.3644,
+      "status": "ok",
+      "text_us": 2.9013999999999998,
+      "tokens": {
+        "approx": 374,
+        "chars": 911,
+        "words": 113
+      },
+      "typed_us": 64.9636,
+      "vtt_us": 0.5852,
+      "yaml_us": 57.6136
+    },
+    {
+      "chunks_us": 0.028000000000000004,
+      "extension": "tex",
+      "fixture": "latex/project/main.tex",
+      "html_split_page_us": 0.22440000000000002,
+      "input_bytes": 350,
+      "latex_us": 0.024200000000000003,
+      "markdown_output_bytes": 128,
+      "markdown_us": 4.9172,
+      "status": "ok",
+      "text_us": 0.016,
+      "tokens": {
+        "approx": 0,
+        "chars": 0,
+        "words": 0
+      },
+      "typed_us": 7.4963999999999995,
+      "vtt_us": 0.0222,
+      "yaml_us": 4.615
+    },
+    {
+      "chunks_us": 2.996,
+      "extension": "bib",
+      "fixture": "latex/project/refs.bib",
+      "html_split_page_us": 1.7431999999999999,
+      "input_bytes": 552,
+      "latex_us": 1.3767999999999998,
+      "markdown_output_bytes": 307,
+      "markdown_us": 9.564200000000001,
+      "status": "ok",
+      "text_us": 0.6774,
+      "tokens": {
+        "approx": 91,
+        "chars": 287,
+        "words": 42
+      },
+      "typed_us": 20.675199999999997,
+      "vtt_us": 0.09,
+      "yaml_us": 13.0448
+    },
+    {
+      "chunks_us": 0.5791999999999999,
+      "extension": "tex",
+      "fixture": "latex/project/sections/deep/detail.tex",
+      "html_split_page_us": 0.7254,
+      "input_bytes": 73,
+      "latex_us": 0.3686,
+      "markdown_output_bytes": 73,
+      "markdown_us": 1.6209999999999998,
+      "status": "ok",
+      "text_us": 0.1884,
+      "tokens": {
+        "approx": 22,
+        "chars": 72,
+        "words": 13
+      },
+      "typed_us": 3.7614000000000005,
+      "vtt_us": 0.0382,
+      "yaml_us": 6.9152000000000005
+    },
+    {
+      "chunks_us": 1.8596,
+      "extension": "tex",
+      "fixture": "latex/project/sections/intro.tex",
+      "html_split_page_us": 1.1301999999999999,
+      "input_bytes": 166,
+      "latex_us": 0.7333999999999999,
+      "markdown_output_bytes": 113,
+      "markdown_us": 3.0800000000000005,
+      "status": "ok",
+      "text_us": 0.3488,
+      "tokens": {
+        "approx": 37,
+        "chars": 110,
+        "words": 11
+      },
+      "typed_us": 6.833,
+      "vtt_us": 0.0682,
+      "yaml_us": 9.037
+    },
+    {
+      "chunks_us": 2.5547999999999997,
+      "extension": "tex",
+      "fixture": "latex/project/sections/method.tex",
+      "html_split_page_us": 0.9578000000000001,
+      "input_bytes": 79,
+      "latex_us": 1.3624,
+      "markdown_output_bytes": 85,
+      "markdown_us": 2.2946,
+      "status": "ok",
+      "text_us": 0.33459999999999995,
+      "tokens": {
+        "approx": 29,
+        "chars": 67,
+        "words": 10
+      },
+      "typed_us": 6.3802,
+      "vtt_us": 0.0662,
+      "yaml_us": 9.145199999999999
+    },
+    {
+      "chunks_us": 1.3665999999999998,
+      "extension": "tex",
+      "fixture": "latex/project-bbl/paper.tex",
+      "html_split_page_us": 0.9356,
+      "input_bytes": 161,
+      "latex_us": 0.5751999999999999,
+      "markdown_output_bytes": 64,
+      "markdown_us": 2.557,
+      "status": "ok",
+      "text_us": 0.3446,
+      "tokens": {
+        "approx": 21,
+        "chars": 61,
+        "words": 6
+      },
+      "typed_us": 5.9113999999999995,
+      "vtt_us": 0.0682,
+      "yaml_us": 8.732800000000001
+    },
+    {
+      "chunks_us": 3.114,
+      "extension": "tex",
+      "fixture": "latex/quotes-minipage.tex",
+      "html_split_page_us": 1.8454000000000002,
+      "input_bytes": 283,
+      "latex_us": 1.0017999999999998,
+      "markdown_output_bytes": 107,
+      "markdown_us": 4.9394,
+      "status": "ok",
+      "text_us": 0.7414,
+      "tokens": {
+        "approx": 29,
+        "chars": 100,
+        "words": 15
+      },
+      "typed_us": 14.8582,
+      "vtt_us": 0.1442,
+      "yaml_us": 15.724200000000002
+    },
+    {
+      "chunks_us": 18.4792,
+      "extension": "tex",
+      "fixture": "latex/realistic-article.tex",
+      "html_split_page_us": 15.896199999999999,
+      "input_bytes": 2150,
+      "latex_us": 10.325800000000001,
+      "markdown_output_bytes": 1544,
+      "markdown_us": 59.6456,
+      "status": "ok",
+      "text_us": 7.1696,
+      "tokens": {
+        "approx": 470,
+        "chars": 1158,
+        "words": 168
+      },
+      "typed_us": 129.4984,
+      "vtt_us": 0.7192000000000001,
+      "yaml_us": 65.062
+    },
+    {
+      "chunks_us": 28.460200000000004,
+      "extension": "tex",
+      "fixture": "latex/references.tex",
+      "html_split_page_us": 7.622399999999999,
+      "input_bytes": 1716,
+      "latex_us": 6.0216,
+      "markdown_output_bytes": 1367,
+      "markdown_us": 53.05899999999999,
+      "status": "ok",
+      "text_us": 3.9213999999999998,
+      "tokens": {
+        "approx": 308,
+        "chars": 717,
+        "words": 119
+      },
+      "typed_us": 130.4926,
+      "vtt_us": 0.597,
+      "yaml_us": 61.00019999999999
+    },
+    {
+      "chunks_us": 8.0412,
+      "extension": "tex",
+      "fixture": "latex/sections-numbering.tex",
+      "html_split_page_us": 3.004,
+      "input_bytes": 293,
+      "latex_us": 2.2502,
+      "markdown_output_bytes": 211,
+      "markdown_us": 14.147,
+      "status": "ok",
+      "text_us": 1.2786,
+      "tokens": {
+        "approx": 51,
+        "chars": 148,
+        "words": 24
+      },
+      "typed_us": 25.292,
+      "vtt_us": 0.26860000000000006,
+      "yaml_us": 24.5988
+    },
+    {
+      "chunks_us": 14.1568,
+      "extension": "tex",
+      "fixture": "latex/starred.tex",
+      "html_split_page_us": 5.0234000000000005,
+      "input_bytes": 1102,
+      "latex_us": 4.9776,
+      "markdown_output_bytes": 545,
+      "markdown_us": 34.3934,
+      "status": "ok",
+      "text_us": 2.1562,
+      "tokens": {
+        "approx": 172,
+        "chars": 404,
+        "words": 71
+      },
+      "typed_us": 61.03620000000001,
+      "vtt_us": 0.3066,
+      "yaml_us": 34.9144
+    },
+    {
+      "chunks_us": 4.8594,
+      "extension": "tex",
+      "fixture": "latex/tables.tex",
+      "html_split_page_us": 3.6931999999999996,
+      "input_bytes": 468,
+      "latex_us": 2.7472000000000003,
+      "markdown_output_bytes": 247,
+      "markdown_us": 11.5758,
+      "status": "ok",
+      "text_us": 1.8656,
+      "tokens": {
+        "approx": 63,
+        "chars": 168,
+        "words": 35
+      },
+      "typed_us": 26.746799999999997,
+      "vtt_us": 0.0902,
+      "yaml_us": 33.3072
+    },
+    {
+      "chunks_us": 6.7828,
+      "extension": "tex",
+      "fixture": "latex/theorem-proof.tex",
+      "html_split_page_us": 4.422199999999999,
+      "input_bytes": 680,
+      "latex_us": 3.5608000000000004,
+      "markdown_output_bytes": 356,
+      "markdown_us": 13.359400000000003,
+      "status": "ok",
+      "text_us": 1.553,
+      "tokens": {
+        "approx": 121,
+        "chars": 292,
+        "words": 45
+      },
+      "typed_us": 27.1036,
+      "vtt_us": 0.2726,
+      "yaml_us": 20.1702
+    },
+    {
+      "chunks_us": 3.5746,
+      "extension": "tex",
+      "fixture": "latex/unknown-and-malformed.tex",
+      "html_split_page_us": 2.8571999999999997,
+      "input_bytes": 310,
+      "latex_us": 2.2283999999999997,
+      "markdown_output_bytes": 153,
+      "markdown_us": 5.538600000000001,
+      "status": "ok",
+      "text_us": 1.2786,
+      "tokens": {
+        "approx": 43,
+        "chars": 150,
+        "words": 24
+      },
+      "typed_us": 24.184,
+      "vtt_us": 0.23659999999999998,
+      "yaml_us": 14.9706
+    },
+    {
+      "chunks_us": 3.2762000000000002,
+      "extension": "tex",
+      "fixture": "latex/verbatim.tex",
+      "html_split_page_us": 1.9956,
+      "input_bytes": 297,
+      "latex_us": 0.9517999999999999,
+      "markdown_output_bytes": 153,
+      "markdown_us": 6.4262,
+      "status": "ok",
+      "text_us": 0.7333999999999999,
+      "tokens": {
+        "approx": 43,
+        "chars": 124,
+        "words": 25
+      },
+      "typed_us": 16.900199999999998,
+      "vtt_us": 0.1482,
+      "yaml_us": 15.942400000000001
+    },
+    {
+      "chunks_us": 3.21,
+      "extension": "pdf",
+      "fixture": "mixed-native-and-scanned.pdf",
+      "html_split_page_us": 1.519,
+      "input_bytes": 27928,
+      "latex_us": 0.9517999999999999,
+      "markdown_output_bytes": 205,
+      "markdown_us": 279.2458,
+      "status": "ok",
+      "text_us": 0.48080000000000006,
+      "tokens": {
+        "approx": 62,
+        "chars": 203,
+        "words": 31
+      },
+      "typed_us": 332.32079999999996,
+      "vtt_us": 0.0942,
+      "yaml_us": 16.7818
+    },
+    {
+      "chunks_us": 6.6226,
+      "extension": "docx",
+      "fixture": "office/basic.docx",
+      "html_split_page_us": 3.689,
+      "input_bytes": 36956,
+      "latex_us": 2.6612,
+      "markdown_output_bytes": 268,
+      "markdown_us": 1110.6412,
+      "status": "ok",
+      "text_us": 2.03,
+      "tokens": {
+        "approx": 60,
+        "chars": 195,
+        "words": 40
+      },
+      "typed_us": 1205.0531999999998,
+      "vtt_us": 0.2062,
+      "yaml_us": 31.768600000000003
+    },
+    {
+      "chunks_us": 5.5688,
+      "extension": "odp",
+      "fixture": "office/basic.odp",
+      "html_split_page_us": 3.2282,
+      "input_bytes": 25216,
+      "latex_us": 2.2222,
+      "markdown_output_bytes": 179,
+      "markdown_us": 217.2856,
+      "status": "ok",
+      "text_us": 1.6552,
+      "tokens": {
+        "approx": 41,
+        "chars": 111,
+        "words": 24
+      },
+      "typed_us": 321.92719999999997,
+      "vtt_us": 0.2004,
+      "yaml_us": 28.323999999999995
+    },
+    {
+      "chunks_us": 3.8831999999999995,
+      "extension": "ods",
+      "fixture": "office/basic.ods",
+      "html_split_page_us": 7.362,
+      "input_bytes": 9838,
+      "latex_us": 2.9478,
+      "markdown_output_bytes": 198,
+      "markdown_us": 870.4718,
+      "status": "ok",
+      "text_us": 2.0258000000000003,
+      "tokens": {
+        "approx": 54,
+        "chars": 131,
+        "words": 32
+      },
+      "typed_us": 914.3954,
+      "vtt_us": 0.07220000000000001,
+      "yaml_us": 34.968599999999995
+    },
+    {
+      "chunks_us": 8.2438,
+      "extension": "odt",
+      "fixture": "office/basic.odt",
+      "html_split_page_us": 4.3884,
+      "input_bytes": 17224,
+      "latex_us": 3.1,
+      "markdown_output_bytes": 265,
+      "markdown_us": 600.8181999999999,
+      "status": "ok",
+      "text_us": 2.3004,
+      "tokens": {
+        "approx": 71,
+        "chars": 222,
+        "words": 45
+      },
+      "typed_us": 713.9716000000001,
+      "vtt_us": 0.2786,
+      "yaml_us": 37.0564
+    },
+    {
+      "chunks_us": 5.276000000000001,
+      "extension": "pptx",
+      "fixture": "office/basic.pptx",
+      "html_split_page_us": 3.0018000000000002,
+      "input_bytes": 33975,
+      "latex_us": 2.0698,
+      "markdown_output_bytes": 146,
+      "markdown_us": 236.6788,
+      "status": "ok",
+      "text_us": 1.535,
+      "tokens": {
+        "approx": 41,
+        "chars": 111,
+        "words": 24
+      },
+      "typed_us": 385.5362,
+      "vtt_us": 0.1724,
+      "yaml_us": 26.4084
+    },
+    {
+      "chunks_us": 3.9273999999999996,
+      "extension": "xlsx",
+      "fixture": "office/basic.xlsx",
+      "html_split_page_us": 3.8674,
+      "input_bytes": 5508,
+      "latex_us": 2.7093999999999996,
+      "markdown_output_bytes": 197,
+      "markdown_us": 64.046,
+      "status": "ok",
+      "text_us": 1.9998,
+      "tokens": {
+        "approx": 54,
+        "chars": 131,
+        "words": 32
+      },
+      "typed_us": 103.12640000000002,
+      "vtt_us": 0.07220000000000001,
+      "yaml_us": 31.940799999999996
+    },
+    {
+      "chunks_us": 2.9536000000000002,
+      "extension": "pptx",
+      "fixture": "office/chart.pptx",
+      "html_split_page_us": 2.3866000000000005,
+      "input_bytes": 34554,
+      "latex_us": 1.577,
+      "markdown_output_bytes": 123,
+      "markdown_us": 157.05519999999999,
+      "status": "ok",
+      "text_us": 1.1480000000000001,
+      "tokens": {
+        "approx": 29,
+        "chars": 90,
+        "words": 19
+      },
+      "typed_us": 286.86839999999995,
+      "vtt_us": 0.0682,
+      "yaml_us": 21.467000000000002
+    },
+    {
+      "chunks_us": 3.0118,
+      "extension": "epub",
+      "fixture": "office/epub-percent-href.epub",
+      "html_split_page_us": 1.475,
+      "input_bytes": 1827,
+      "latex_us": 0.8635999999999999,
+      "markdown_output_bytes": 92,
+      "markdown_us": 27.1738,
+      "status": "ok",
+      "text_us": 0.5772,
+      "tokens": {
+        "approx": 14,
+        "chars": 54,
+        "words": 8
+      },
+      "typed_us": 39.0022,
+      "vtt_us": 0.12020000000000002,
+      "yaml_us": 13.297400000000001
+    },
+    {
+      "chunks_us": 8.5204,
+      "extension": "pptx",
+      "fixture": "office/inherited-bullets.pptx",
+      "html_split_page_us": 3.8434,
+      "input_bytes": 29186,
+      "latex_us": 2.9634,
+      "markdown_output_bytes": 191,
+      "markdown_us": 228.365,
+      "status": "ok",
+      "text_us": 2.4728000000000003,
+      "tokens": {
+        "approx": 47,
+        "chars": 163,
+        "words": 26
+      },
+      "typed_us": 342.9312,
+      "vtt_us": 0.30460000000000004,
+      "yaml_us": 45.6872
+    },
+    {
+      "chunks_us": 8.4862,
+      "extension": "odp",
+      "fixture": "office/lo-slides.odp",
+      "html_split_page_us": 3.9153999999999995,
+      "input_bytes": 26171,
+      "latex_us": 2.8674,
+      "markdown_output_bytes": 191,
+      "markdown_us": 157.8666,
+      "status": "ok",
+      "text_us": 2.3928,
+      "tokens": {
+        "approx": 47,
+        "chars": 163,
+        "words": 26
+      },
+      "typed_us": 263.49580000000003,
+      "vtt_us": 0.3026,
+      "yaml_us": 36.028800000000004
+    },
+    {
+      "chunks_us": 6.203999999999999,
+      "extension": "pptx",
+      "fixture": "office/lo.pptx",
+      "html_split_page_us": 3.0258,
+      "input_bytes": 50917,
+      "latex_us": 2.0782,
+      "markdown_output_bytes": 146,
+      "markdown_us": 311.0484,
+      "status": "ok",
+      "text_us": 1.5348,
+      "tokens": {
+        "approx": 41,
+        "chars": 111,
+        "words": 24
+      },
+      "typed_us": 492.945,
+      "vtt_us": 0.1742,
+      "yaml_us": 26.4024
+    },
+    {
+      "chunks_us": 3.8652,
+      "extension": "xlsx",
+      "fixture": "office/lo.xlsx",
+      "html_split_page_us": 3.9272,
+      "input_bytes": 7067,
+      "latex_us": 2.7432000000000003,
+      "markdown_output_bytes": 197,
+      "markdown_us": 81.9682,
+      "status": "ok",
+      "text_us": 1.9740000000000002,
+      "tokens": {
+        "approx": 54,
+        "chars": 131,
+        "words": 32
+      },
+      "typed_us": 125.3066,
+      "vtt_us": 0.06999999999999999,
+      "yaml_us": 31.8286
+    },
+    {
+      "chunks_us": 6.2276,
+      "extension": "odp",
+      "fixture": "office/odp-bullets-notes.odp",
+      "html_split_page_us": 3.8573999999999997,
+      "input_bytes": 2032,
+      "latex_us": 2.3084,
+      "markdown_output_bytes": 188,
+      "markdown_us": 17.715600000000002,
+      "status": "ok",
+      "text_us": 1.7332,
+      "tokens": {
+        "approx": 51,
+        "chars": 169,
+        "words": 26
+      },
+      "typed_us": 44.719,
+      "vtt_us": 0.2824,
+      "yaml_us": 29.2238
+    },
+    {
+      "chunks_us": 1.3766,
+      "extension": "odt",
+      "fixture": "office/odt-span-space.odt",
+      "html_split_page_us": 1.2102,
+      "input_bytes": 1221,
+      "latex_us": 0.6532,
+      "markdown_output_bytes": 97,
+      "markdown_us": 10.2434,
+      "status": "ok",
+      "text_us": 0.4468,
+      "tokens": {
+        "approx": 19,
+        "chars": 67,
+        "words": 12
+      },
+      "typed_us": 21.7676,
+      "vtt_us": 0.09,
+      "yaml_us": 10.574
+    },
+    {
+      "chunks_us": 5.827,
+      "extension": "docx",
+      "fixture": "office/rich.docx",
+      "html_split_page_us": 3.5688000000000004,
+      "input_bytes": 7181,
+      "latex_us": 2.4928,
+      "markdown_output_bytes": 221,
+      "markdown_us": 122.4132,
+      "status": "ok",
+      "text_us": 1.8394000000000001,
+      "tokens": {
+        "approx": 50,
+        "chars": 147,
+        "words": 29
+      },
+      "typed_us": 217.93699999999998,
+      "vtt_us": 0.1722,
+      "yaml_us": 31.3294
+    },
+    {
+      "chunks_us": 5.9252,
+      "extension": "rtf",
+      "fixture": "office/rich.rtf",
+      "html_split_page_us": 3.5467999999999997,
+      "input_bytes": 7329,
+      "latex_us": 2.5286,
+      "markdown_output_bytes": 221,
+      "markdown_us": 28.776799999999998,
+      "status": "ok",
+      "text_us": 1.9236,
+      "tokens": {
+        "approx": 50,
+        "chars": 147,
+        "words": 29
+      },
+      "typed_us": 73.6844,
+      "vtt_us": 0.1764,
+      "yaml_us": 31.3818
+    },
+    {
+      "chunks_us": 4.0698,
+      "extension": "pptx",
+      "fixture": "office/smartart-org-chart.pptx",
+      "html_split_page_us": 2.4406,
+      "input_bytes": 29265,
+      "latex_us": 1.5512000000000001,
+      "markdown_output_bytes": 67,
+      "markdown_us": 205.333,
+      "status": "ok",
+      "text_us": 1.4368,
+      "tokens": {
+        "approx": 15,
+        "chars": 56,
+        "words": 8
+      },
+      "typed_us": 308.4172,
+      "vtt_us": 0.19219999999999998,
+      "yaml_us": 22.3246
+    },
+    {
+      "chunks_us": 3.8612,
+      "extension": "pptx",
+      "fixture": "office/two-column.pptx",
+      "html_split_page_us": 2.0738,
+      "input_bytes": 28306,
+      "latex_us": 1.2824,
+      "markdown_output_bytes": 121,
+      "markdown_us": 138.39339999999999,
+      "status": "ok",
+      "text_us": 1.0238,
+      "tokens": {
+        "approx": 34,
+        "chars": 113,
+        "words": 21
+      },
+      "typed_us": 247.6996,
+      "vtt_us": 0.1524,
+      "yaml_us": 17.4392
+    },
+    {
+      "chunks_us": 4.2242,
+      "extension": "pdf",
+      "fixture": "pdf-images/images-mixed.pdf",
+      "html_split_page_us": 2.1078,
+      "input_bytes": 3890,
+      "latex_us": 1.3426,
+      "markdown_output_bytes": 94,
+      "markdown_us": 59.6918,
+      "status": "ok",
+      "text_us": 0.8516,
+      "tokens": {
+        "approx": 54,
+        "chars": 94,
+        "words": 6
+      },
+      "typed_us": 81.2768,
+      "vtt_us": 0.1724,
+      "yaml_us": 17.1188
+    },
+    {
+      "chunks_us": 0.026000000000000002,
+      "extension": "pdf",
+      "fixture": "pdf-images/inherited-predictor.pdf",
+      "html_split_page_us": 0.2304,
+      "input_bytes": 846,
+      "latex_us": 0.016,
+      "markdown_output_bytes": 1,
+      "markdown_us": 12.678,
+      "status": "ok",
+      "text_us": 0.016,
+      "tokens": {
+        "approx": 0,
+        "chars": 0,
+        "words": 0
+      },
+      "typed_us": 18.519399999999997,
+      "vtt_us": 0.022,
+      "yaml_us": 4.7492
+    },
+    {
+      "chunks_us": 179.56,
+      "extension": "md",
+      "fixture": "regression/AGREEMENT.md",
+      "html_split_page_us": 47.3562,
+      "input_bytes": 8215,
+      "latex_us": 47.5226,
+      "markdown_output_bytes": 8215,
+      "markdown_us": 3.7592,
+      "status": "ok",
+      "text_us": 19.787599999999998,
+      "tokens": {
+        "approx": 2475,
+        "chars": 7923,
+        "words": 989
+      },
+      "typed_us": 227.29680000000002,
+      "vtt_us": 0.5912,
+      "yaml_us": 270.51300000000003
+    },
+    {
+      "chunks_us": 10.377600000000001,
+      "extension": "md",
+      "fixture": "regression/README.md",
+      "html_split_page_us": 6.6146,
+      "input_bytes": 1095,
+      "latex_us": 5.0056,
+      "markdown_output_bytes": 1095,
+      "markdown_us": 0.5549999999999999,
+      "status": "ok",
+      "text_us": 2.7512,
+      "tokens": {
+        "approx": 322,
+        "chars": 1026,
+        "words": 108
+      },
+      "typed_us": 31.369600000000002,
+      "vtt_us": 0.0942,
+      "yaml_us": 37.8864
+    },
+    {
+      "chunks_us": 6.3542,
+      "extension": "pdf",
+      "fixture": "regression/doc.pdf",
+      "html_split_page_us": 2.5308,
+      "input_bytes": 8959,
+      "latex_us": 1.9756,
+      "markdown_output_bytes": 405,
+      "markdown_us": 271.05620000000005,
+      "status": "ok",
+      "text_us": 0.7674,
+      "tokens": {
+        "approx": 118,
+        "chars": 389,
+        "words": 67
+      },
+      "typed_us": 324.66420000000005,
+      "vtt_us": 0.1484,
+      "yaml_us": 18.114600000000003
+    },
+    {
+      "chunks_us": 2929.4172,
+      "extension": "pdf",
+      "fixture": "regression/paper-html2pdf.pdf",
+      "html_split_page_us": 390.65819999999997,
+      "input_bytes": 201741,
+      "latex_us": 378.58299999999997,
+      "markdown_output_bytes": 41110,
+      "markdown_us": 9565.7864,
+      "status": "ok",
+      "text_us": 120.81200000000001,
+      "tokens": {
+        "approx": 13744,
+        "chars": 40389,
+        "words": 5821
+      },
+      "typed_us": 11844.2,
+      "vtt_us": 22.919800000000002,
+      "yaml_us": 2084.1194
+    },
+    {
+      "chunks_us": 2580.5328,
+      "extension": "pdf",
+      "fixture": "regression/paper-syndesi.pdf",
+      "html_split_page_us": 248.8802,
+      "input_bytes": 142961,
+      "latex_us": 239.474,
+      "markdown_output_bytes": 50264,
+      "markdown_us": 10519.721399999999,
+      "status": "ok",
+      "text_us": 83.7654,
+      "tokens": {
+        "approx": 15686,
+        "chars": 50116,
+        "words": 7144
+      },
+      "typed_us": 10823.379599999998,
+      "vtt_us": 16.854000000000003,
+      "yaml_us": 1264.3018
+    },
+    {
+      "chunks_us": 46.316199999999995,
+      "extension": "pdf",
+      "fixture": "regression/research-agent-loop.pdf",
+      "html_split_page_us": 9.3236,
+      "input_bytes": 22498,
+      "latex_us": 12.3354,
+      "markdown_output_bytes": 1141,
+      "markdown_us": 605.0103999999999,
+      "status": "ok",
+      "text_us": 3.7873999999999994,
+      "tokens": {
+        "approx": 356,
+        "chars": 1152,
+        "words": 181
+      },
+      "typed_us": 636.1636000000001,
+      "vtt_us": 1.1422,
+      "yaml_us": 62.28060000000001
+    },
+    {
+      "chunks_us": 2.6912,
+      "extension": "pdf",
+      "fixture": "regression/smoke.pdf",
+      "html_split_page_us": 1.4606,
+      "input_bytes": 1755,
+      "latex_us": 0.9476000000000001,
+      "markdown_output_bytes": 157,
+      "markdown_us": 62.4948,
+      "status": "ok",
+      "text_us": 0.48500000000000004,
+      "tokens": {
+        "approx": 47,
+        "chars": 155,
+        "words": 23
+      },
+      "typed_us": 59.90220000000001,
+      "vtt_us": 0.09820000000000001,
+      "yaml_us": 14.505599999999998
+    },
+    {
+      "chunks_us": 124.93020000000001,
+      "extension": "pdf",
+      "fixture": "regression/webfold-benchmarks.pdf",
+      "html_split_page_us": 16.5478,
+      "input_bytes": 23823,
+      "latex_us": 13.724200000000002,
+      "markdown_output_bytes": 1288,
+      "markdown_us": 562.8258,
+      "status": "ok",
+      "text_us": 7.394,
+      "tokens": {
+        "approx": 446,
+        "chars": 1308,
+        "words": 212
+      },
+      "typed_us": 763.3418,
+      "vtt_us": 1.3086,
+      "yaml_us": 123.896
+    },
+    {
+      "chunks_us": 6.716800000000001,
+      "extension": "pdf",
+      "fixture": "reportlab-ascii85.pdf",
+      "html_split_page_us": 2.8836,
+      "input_bytes": 1885,
+      "latex_us": 1.7873999999999999,
+      "markdown_output_bytes": 278,
+      "markdown_us": 66.8654,
+      "status": "ok",
+      "text_us": 1.028,
+      "tokens": {
+        "approx": 125,
+        "chars": 280,
+        "words": 26
+      },
+      "typed_us": 80.9702,
+      "vtt_us": 0.2062,
+      "yaml_us": 21.709600000000002
+    },
+    {
+      "chunks_us": 2.5048000000000004,
+      "extension": "pdf",
+      "fixture": "reportlab-invoice.pdf",
+      "html_split_page_us": 1.9538,
+      "input_bytes": 1754,
+      "latex_us": 0.8997999999999999,
+      "markdown_output_bytes": 147,
+      "markdown_us": 45.9474,
+      "status": "ok",
+      "text_us": 0.4768,
+      "tokens": {
+        "approx": 46,
+        "chars": 145,
+        "words": 21
+      },
+      "typed_us": 56.9504,
+      "vtt_us": 0.0942,
+      "yaml_us": 14.8362
+    },
+    {
+      "chunks_us": 1.9035999999999997,
+      "extension": "pdf",
+      "fixture": "rotated-15deg.pdf",
+      "html_split_page_us": 1.1844000000000001,
+      "input_bytes": 1336,
+      "latex_us": 0.7394000000000001,
+      "markdown_output_bytes": 148,
+      "markdown_us": 43.4046,
+      "status": "ok",
+      "text_us": 0.3706,
+      "tokens": {
+        "approx": 38,
+        "chars": 146,
+        "words": 22
+      },
+      "typed_us": 44.2224,
+      "vtt_us": 0.0702,
+      "yaml_us": 14.4436
+    },
+    {
+      "chunks_us": 2.1882,
+      "extension": "rtf",
+      "fixture": "rtf/cp1251-cyrillic.rtf",
+      "html_split_page_us": 0.8897999999999999,
+      "input_bytes": 225,
+      "latex_us": 0.4288,
+      "markdown_output_bytes": 51,
+      "markdown_us": 3.5548,
+      "status": "ok",
+      "text_us": 0.3166,
+      "tokens": {
+        "approx": 8,
+        "chars": 28,
+        "words": 4
+      },
+      "typed_us": 7.017399999999999,
+      "vtt_us": 0.0642,
+      "yaml_us": 10.081199999999999
+    },
+    {
+      "chunks_us": 0.6652,
+      "extension": "rtf",
+      "fixture": "rtf/cp1253-greek.rtf",
+      "html_split_page_us": 0.585,
+      "input_bytes": 138,
+      "latex_us": 0.1984,
+      "markdown_output_bytes": 10,
+      "markdown_us": 1.5728,
+      "status": "ok",
+      "text_us": 0.16840000000000002,
+      "tokens": {
+        "approx": 2,
+        "chars": 5,
+        "words": 1
+      },
+      "typed_us": 3.7312,
+      "vtt_us": 0.041999999999999996,
+      "yaml_us": 8.967
+    },
+    {
+      "chunks_us": 0.6592,
+      "extension": "rtf",
+      "fixture": "rtf/cp1255-hebrew.rtf",
+      "html_split_page_us": 0.579,
+      "input_bytes": 141,
+      "latex_us": 0.2044,
+      "markdown_output_bytes": 8,
+      "markdown_us": 1.503,
+      "status": "ok",
+      "text_us": 0.16240000000000002,
+      "tokens": {
+        "approx": 1,
+        "chars": 4,
+        "words": 1
+      },
+      "typed_us": 3.8533999999999997,
+      "vtt_us": 0.0402,
+      "yaml_us": 8.5722
+    },
+    {
+      "chunks_us": 0.8938,
+      "extension": "rtf",
+      "fixture": "rtf/cp932-japanese.rtf",
+      "html_split_page_us": 1.6651999999999998,
+      "input_bytes": 243,
+      "latex_us": 0.42279999999999995,
+      "markdown_output_bytes": 37,
+      "markdown_us": 2.8354,
+      "status": "ok",
+      "text_us": 0.3246,
+      "tokens": {
+        "approx": 12,
+        "chars": 21,
+        "words": 3
+      },
+      "typed_us": 8.7886,
+      "vtt_us": 0.0662,
+      "yaml_us": 14.407600000000002
+    },
+    {
+      "chunks_us": 0.8036000000000001,
+      "extension": "rtf",
+      "fixture": "rtf/cp936-chinese.rtf",
+      "html_split_page_us": 0.553,
+      "input_bytes": 132,
+      "latex_us": 0.1844,
+      "markdown_output_bytes": 6,
+      "markdown_us": 2.6109999999999998,
+      "status": "ok",
+      "text_us": 0.16440000000000002,
+      "tokens": {
+        "approx": 2,
+        "chars": 2,
+        "words": 1
+      },
+      "typed_us": 6.0676000000000005,
+      "vtt_us": 0.0442,
+      "yaml_us": 8.4982
+    },
+    {
+      "chunks_us": 8.7186,
+      "extension": "rtf",
+      "fixture": "rtf/headings-large-bold.rtf",
+      "html_split_page_us": 6.0856,
+      "input_bytes": 633,
+      "latex_us": 2.0118,
+      "markdown_output_bytes": 388,
+      "markdown_us": 7.346000000000001,
+      "status": "ok",
+      "text_us": 1.1099999999999999,
+      "tokens": {
+        "approx": 99,
+        "chars": 364,
+        "words": 63
+      },
+      "typed_us": 25.3684,
+      "vtt_us": 0.2164,
+      "yaml_us": 21.8916
+    },
+    {
+      "chunks_us": 2.7912,
+      "extension": "rtf",
+      "fixture": "rtf/hyperlinks.rtf",
+      "html_split_page_us": 1.585,
+      "input_bytes": 426,
+      "latex_us": 0.8135999999999999,
+      "markdown_output_bytes": 159,
+      "markdown_us": 7.5744,
+      "status": "ok",
+      "text_us": 0.5692,
+      "tokens": {
+        "approx": 25,
+        "chars": 82,
+        "words": 13
+      },
+      "typed_us": 17.814,
+      "vtt_us": 0.1984,
+      "yaml_us": 16.908
+    },
+    {
+      "chunks_us": 4.1962,
+      "extension": "rtf",
+      "fixture": "rtf/libreoffice-export.rtf",
+      "html_split_page_us": 1.9477999999999998,
+      "input_bytes": 664,
+      "latex_us": 1.2604,
+      "markdown_output_bytes": 145,
+      "markdown_us": 8.698400000000001,
+      "status": "ok",
+      "text_us": 0.7333999999999999,
+      "tokens": {
+        "approx": 40,
+        "chars": 133,
+        "words": 19
+      },
+      "typed_us": 22.7894,
+      "vtt_us": 0.1482,
+      "yaml_us": 14.886399999999998
+    },
+    {
+      "chunks_us": 4.5164,
+      "extension": "rtf",
+      "fixture": "rtf/lists.rtf",
+      "html_split_page_us": 3.0898,
+      "input_bytes": 540,
+      "latex_us": 1.6752000000000002,
+      "markdown_output_bytes": 110,
+      "markdown_us": 4.767,
+      "status": "ok",
+      "text_us": 1.611,
+      "tokens": {
+        "approx": 28,
+        "chars": 97,
+        "words": 15
+      },
+      "typed_us": 34.1932,
+      "vtt_us": 0.3126,
+      "yaml_us": 25.8072
+    },
+    {
+      "chunks_us": 1.2144,
+      "extension": "rtf",
+      "fixture": "rtf/mac-roman.rtf",
+      "html_split_page_us": 1.044,
+      "input_bytes": 112,
+      "latex_us": 0.4848,
+      "markdown_output_bytes": 29,
+      "markdown_us": 2.1662,
+      "status": "ok",
+      "text_us": 0.1804,
+      "tokens": {
+        "approx": 8,
+        "chars": 19,
+        "words": 5
+      },
+      "typed_us": 3.657,
+      "vtt_us": 0.041999999999999996,
+      "yaml_us": 11.3738
+    },
+    {
+      "chunks_us": 0.4048,
+      "extension": "rtf",
+      "fixture": "rtf/malformed-bin-overrun.rtf",
+      "html_split_page_us": 0.545,
+      "input_bytes": 48,
+      "latex_us": 0.1884,
+      "markdown_output_bytes": 6,
+      "markdown_us": 1.2604,
+      "status": "ok",
+      "text_us": 0.1584,
+      "tokens": {
+        "approx": 2,
+        "chars": 6,
+        "words": 1
+      },
+      "typed_us": 4.9414,
+      "vtt_us": 0.044,
+      "yaml_us": 7.821
+    },
+    {
+      "chunks_us": 0.8376000000000001,
+      "extension": "rtf",
+      "fixture": "rtf/malformed-controls.rtf",
+      "html_split_page_us": 0.8475999999999999,
+      "input_bytes": 72,
+      "latex_us": 0.3528,
+      "markdown_output_bytes": 13,
+      "markdown_us": 2.2442,
+      "status": "ok",
+      "text_us": 0.5553999999999999,
+      "tokens": {
+        "approx": 4,
+        "chars": 11,
+        "words": 3
+      },
+      "typed_us": 7.001399999999999,
+      "vtt_us": 0.12020000000000002,
+      "yaml_us": 11.4218
+    },
+    {
+      "chunks_us": 0.8417999999999999,
+      "extension": "rtf",
+      "fixture": "rtf/malformed-trailing.rtf",
+      "html_split_page_us": 1.1962,
+      "input_bytes": 60,
+      "latex_us": 0.41479999999999995,
+      "markdown_output_bytes": 9,
+      "markdown_us": 1.5068,
+      "status": "ok",
+      "text_us": 0.32880000000000004,
+      "tokens": {
+        "approx": 2,
+        "chars": 9,
+        "words": 2
+      },
+      "typed_us": 2.7514000000000003,
+      "vtt_us": 0.0782,
+      "yaml_us": 9.794599999999999
+    },
+    {
+      "chunks_us": 0.7893999999999999,
+      "extension": "rtf",
+      "fixture": "rtf/malformed-truncated.rtf",
+      "html_split_page_us": 0.5469999999999999,
+      "input_bytes": 18,
+      "latex_us": 0.3106,
+      "markdown_output_bytes": 3,
+      "markdown_us": 1.4928000000000001,
+      "status": "ok",
+      "text_us": 0.1584,
+      "tokens": {
+        "approx": 1,
+        "chars": 3,
+        "words": 1
+      },
+      "typed_us": 2.4428,
+      "vtt_us": 0.041999999999999996,
+      "yaml_us": 10.997
+    },
+    {
+      "chunks_us": 0.7696000000000001,
+      "extension": "rtf",
+      "fixture": "rtf/malformed-unclosed.rtf",
+      "html_split_page_us": 0.8416,
+      "input_bytes": 36,
+      "latex_us": 0.3888,
+      "markdown_output_bytes": 20,
+      "markdown_us": 1.098,
+      "status": "ok",
+      "text_us": 0.3168,
+      "tokens": {
+        "approx": 4,
+        "chars": 16,
+        "words": 3
+      },
+      "typed_us": 4.0798,
+      "vtt_us": 0.0682,
+      "yaml_us": 12.2574
+    },
+    {
+      "chunks_us": 1.4526,
+      "extension": "rtf",
+      "fixture": "rtf/malformed-unknown-codepage.rtf",
+      "html_split_page_us": 0.8718,
+      "input_bytes": 149,
+      "latex_us": 0.36279999999999996,
+      "markdown_output_bytes": 13,
+      "markdown_us": 2.0178,
+      "status": "ok",
+      "text_us": 0.2986,
+      "tokens": {
+        "approx": 3,
+        "chars": 8,
+        "words": 3
+      },
+      "typed_us": 5.0676000000000005,
+      "vtt_us": 0.06799999999999999,
+      "yaml_us": 9.0272
+    },
+    {
+      "chunks_us": 0.41880000000000006,
+      "extension": "rtf",
+      "fixture": "rtf/nested-groups.rtf",
+      "html_split_page_us": 0.5831999999999999,
+      "input_bytes": 323,
+      "latex_us": 0.2004,
+      "markdown_output_bytes": 13,
+      "markdown_us": 2.9956,
+      "status": "ok",
+      "text_us": 0.16240000000000002,
+      "tokens": {
+        "approx": 2,
+        "chars": 9,
+        "words": 2
+      },
+      "typed_us": 6.276000000000001,
+      "vtt_us": 0.039999999999999994,
+      "yaml_us": 8.802800000000001
+    },
+    {
+      "chunks_us": 2.104,
+      "extension": "rtf",
+      "fixture": "rtf/notes-headers.rtf",
+      "html_split_page_us": 1.6472000000000002,
+      "input_bytes": 367,
+      "latex_us": 1.016,
+      "markdown_output_bytes": 119,
+      "markdown_us": 4.003400000000001,
+      "status": "ok",
+      "text_us": 0.5852,
+      "tokens": {
+        "approx": 46,
+        "chars": 119,
+        "words": 19
+      },
+      "typed_us": 11.2334,
+      "vtt_us": 0.1222,
+      "yaml_us": 14.764199999999999
+    },
+    {
+      "chunks_us": 1.2924,
+      "extension": "rtf",
+      "fixture": "rtf/picture-bin.rtf",
+      "html_split_page_us": 1.1522000000000001,
+      "input_bytes": 351,
+      "latex_us": 0.6192,
+      "markdown_output_bytes": 52,
+      "markdown_us": 2.2123999999999997,
+      "status": "ok",
+      "text_us": 0.4588,
+      "tokens": {
+        "approx": 14,
+        "chars": 52,
+        "words": 7
+      },
+      "typed_us": 7.0494,
+      "vtt_us": 0.0902,
+      "yaml_us": 11.630199999999999
+    },
+    {
+      "chunks_us": 2.048,
+      "extension": "rtf",
+      "fixture": "rtf/tables-nested.rtf",
+      "html_split_page_us": 1.3604,
+      "input_bytes": 548,
+      "latex_us": 0.9398,
+      "markdown_output_bytes": 258,
+      "markdown_us": 6.5406,
+      "status": "ok",
+      "text_us": 0.32080000000000003,
+      "tokens": {
+        "approx": 149,
+        "chars": 258,
+        "words": 15
+      },
+      "typed_us": 13.559800000000001,
+      "vtt_us": 0.0662,
+      "yaml_us": 9.2354
+    },
+    {
+      "chunks_us": 3.1238,
+      "extension": "rtf",
+      "fixture": "rtf/unicode-surrogates.rtf",
+      "html_split_page_us": 1.9658000000000002,
+      "input_bytes": 319,
+      "latex_us": 1.8014,
+      "markdown_output_bytes": 137,
+      "markdown_us": 3.21,
+      "status": "ok",
+      "text_us": 0.595,
+      "tokens": {
+        "approx": 41,
+        "chars": 117,
+        "words": 22
+      },
+      "typed_us": 12.2614,
+      "vtt_us": 0.11620000000000001,
+      "yaml_us": 17.267000000000003
+    },
+    {
+      "chunks_us": 7.0194,
+      "extension": "rtf",
+      "fixture": "rtf/word-basic.rtf",
+      "html_split_page_us": 3.3402000000000003,
+      "input_bytes": 889,
+      "latex_us": 1.8694000000000002,
+      "markdown_output_bytes": 258,
+      "markdown_us": 8.0714,
+      "status": "ok",
+      "text_us": 1.012,
+      "tokens": {
+        "approx": 74,
+        "chars": 240,
+        "words": 43
+      },
+      "typed_us": 28.356,
+      "vtt_us": 0.19640000000000002,
+      "yaml_us": 21.7514
+    },
+    {
+      "chunks_us": 4.7992,
+      "extension": "rtf",
+      "fixture": "rtf/wordpad-sizes.rtf",
+      "html_split_page_us": 2.3804000000000003,
+      "input_bytes": 466,
+      "latex_us": 1.579,
+      "markdown_output_bytes": 154,
+      "markdown_us": 8.5022,
+      "status": "ok",
+      "text_us": 0.9979999999999999,
+      "tokens": {
+        "approx": 44,
+        "chars": 149,
+        "words": 21
+      },
+      "typed_us": 25.843399999999995,
+      "vtt_us": 0.1984,
+      "yaml_us": 18.6516
+    },
+    {
+      "chunks_us": 1.5028000000000001,
+      "extension": "pdf",
+      "fixture": "scanned-fuzzy.pdf",
+      "html_split_page_us": 0.8475999999999999,
+      "input_bytes": 71633,
+      "latex_us": 0.5090000000000001,
+      "markdown_output_bytes": 37,
+      "markdown_us": 532.2336,
+      "status": "ok",
+      "text_us": 0.3026,
+      "tokens": {
+        "approx": 15,
+        "chars": 36,
+        "words": 5
+      },
+      "typed_us": 700.7987999999999,
+      "vtt_us": 0.0682,
+      "yaml_us": 11.8788
+    },
+    {
+      "chunks_us": 0.8218,
+      "extension": "pdf",
+      "fixture": "scanned-text.pdf",
+      "html_split_page_us": 0.5751999999999999,
+      "input_bytes": 35050,
+      "latex_us": 0.2904,
+      "markdown_output_bytes": 16,
+      "markdown_us": 227.0124,
+      "status": "ok",
+      "text_us": 0.1844,
+      "tokens": {
+        "approx": 9,
+        "chars": 14,
+        "words": 1
+      },
+      "typed_us": 344.8908,
+      "vtt_us": 0.041999999999999996,
+      "yaml_us": 9.8928
+    },
+    {
+      "chunks_us": 12.5098,
+      "extension": "pdf",
+      "fixture": "two-column.pdf",
+      "html_split_page_us": 4.338,
+      "input_bytes": 1923,
+      "latex_us": 3.3084,
+      "markdown_output_bytes": 1074,
+      "markdown_us": 105.8816,
+      "status": "ok",
+      "text_us": 1.2004000000000001,
+      "tokens": {
+        "approx": 333,
+        "chars": 1073,
+        "words": 219
+      },
+      "typed_us": 121.93820000000001,
+      "vtt_us": 0.2264,
+      "yaml_us": 26.586600000000004
+    },
+    {
+      "chunks_us": 10.4098,
+      "extension": "md",
+      "fixture": "xls/README.md",
+      "html_split_page_us": 6.6628,
+      "input_bytes": 1419,
+      "latex_us": 5.4404,
+      "markdown_output_bytes": 1419,
+      "markdown_us": 0.7096,
+      "status": "ok",
+      "text_us": 2.4848,
+      "tokens": {
+        "approx": 488,
+        "chars": 1300,
+        "words": 178
+      },
+      "typed_us": 36.4794,
+      "vtt_us": 0.06799999999999999,
+      "yaml_us": 39.8318
+    },
+    {
+      "chunks_us": 1.8496000000000001,
+      "extension": "xls",
+      "fixture": "xls/date_1904.xls",
+      "html_split_page_us": 1.8536000000000001,
+      "input_bytes": 5632,
+      "latex_us": 1.2062000000000002,
+      "markdown_output_bytes": 83,
+      "markdown_us": 10.6602,
+      "status": "ok",
+      "text_us": 0.8715999999999999,
+      "tokens": {
+        "approx": 23,
+        "chars": 54,
+        "words": 10
+      },
+      "typed_us": 34.9124,
+      "vtt_us": 0.0442,
+      "yaml_us": 16.319
+    },
+    {
+      "chunks_us": 1.8476,
+      "extension": "xlsx",
+      "fixture": "xls/date_1904.xlsx",
+      "html_split_page_us": 2.501,
+      "input_bytes": 4922,
+      "latex_us": 1.1904,
+      "markdown_output_bytes": 83,
+      "markdown_us": 62.669399999999996,
+      "status": "ok",
+      "text_us": 0.9878,
+      "tokens": {
+        "approx": 23,
+        "chars": 54,
+        "words": 10
+      },
+      "typed_us": 87.3164,
+      "vtt_us": 0.0422,
+      "yaml_us": 17.0024
+    },
+    {
+      "chunks_us": 11.1334,
+      "extension": "xls",
+      "fixture": "xls/euses-cs101-bad-dunn-q1.xls",
+      "html_split_page_us": 13.7882,
+      "input_bytes": 8704,
+      "latex_us": 11.1652,
+      "markdown_output_bytes": 701,
+      "markdown_us": 45.7812,
+      "status": "ok",
+      "text_us": 7.893000000000001,
+      "tokens": {
+        "approx": 250,
+        "chars": 587,
+        "words": 133
+      },
+      "typed_us": 127.23420000000002,
+      "vtt_us": 0.09820000000000001,
+      "yaml_us": 121.1788
+    },
+    {
+      "chunks_us": 6.654599999999999,
+      "extension": "xls",
+      "fixture": "xls/lo-sheets.xls",
+      "html_split_page_us": 6.6006,
+      "input_bytes": 7168,
+      "latex_us": 5.286,
+      "markdown_output_bytes": 303,
+      "markdown_us": 16.541400000000003,
+      "status": "ok",
+      "text_us": 3.8292,
+      "tokens": {
+        "approx": 87,
+        "chars": 207,
+        "words": 49
+      },
+      "typed_us": 66.3622,
+      "vtt_us": 0.09820000000000001,
+      "yaml_us": 53.000800000000005
+    },
+    {
+      "chunks_us": 6.800999999999999,
+      "extension": "xlsx",
+      "fixture": "xls/lo-sheets.xlsx",
+      "html_split_page_us": 6.5024,
+      "input_bytes": 8175,
+      "latex_us": 5.2158,
+      "markdown_output_bytes": 303,
+      "markdown_us": 99.80600000000001,
+      "status": "ok",
+      "text_us": 3.4368000000000003,
+      "tokens": {
+        "approx": 87,
+        "chars": 207,
+        "words": 49
+      },
+      "typed_us": 161.9646,
+      "vtt_us": 0.09820000000000001,
+      "yaml_us": 55.303399999999996
+    },
+    {
+      "chunks_us": 4.7172,
+      "extension": "xls",
+      "fixture": "xls/number-formats.xls",
+      "html_split_page_us": 5.5968,
+      "input_bytes": 6656,
+      "latex_us": 4.0816,
+      "markdown_output_bytes": 352,
+      "markdown_us": 23.541,
+      "status": "ok",
+      "text_us": 2.9076,
+      "tokens": {
+        "approx": 108,
+        "chars": 283,
+        "words": 52
+      },
+      "typed_us": 65.9236,
+      "vtt_us": 0.041999999999999996,
+      "yaml_us": 39.3288
+    },
+    {
+      "chunks_us": 4.6226,
+      "extension": "xlsx",
+      "fixture": "xls/number-formats.xlsx",
+      "html_split_page_us": 5.5964,
+      "input_bytes": 6307,
+      "latex_us": 4.0418,
+      "markdown_output_bytes": 352,
+      "markdown_us": 95.65799999999999,
+      "status": "ok",
+      "text_us": 2.8632,
+      "tokens": {
+        "approx": 108,
+        "chars": 283,
+        "words": 52
+      },
+      "typed_us": 140.17700000000002,
+      "vtt_us": 0.0402,
+      "yaml_us": 40.074200000000005
+    }
+  ],
+  "samples": 5,
+  "schema": 1,
+  "summary": {
+    "chunks_us": 4.3604,
+    "fixtures_measured": 106,
+    "fixtures_total": 106,
+    "html_split_page_us": 2.7212,
+    "latex_us": 1.8958000000000002,
+    "markdown_us": 14.4194,
+    "text_us": 1.028,
+    "typed_us": 41.942,
+    "vtt_us": 0.1282,
+    "yaml_us": 20.966
+  },
+  "tokenizer": {
+    "approximation": true,
+    "chars_per_token": 3.012803076490175,
+    "corpus_chars": 128484,
+    "corpus_tokens": 42646,
+    "corpus_whitespace_words": 18529,
+    "name": "charclass-approx-v1",
+    "words_per_token": 0.4344838906345261
+  },
+  "warmup": 1
+}

@@ -34,7 +34,7 @@ pub use labels::{
 pub use render::{
     base64, html_escape, html_split_page, html_split_page_with, latex_escape, latex_of,
     parse_vtt_timestamp, text_of, vtt_of, vtt_timestamp, yaml_of, yaml_scalar, HtmlPage,
-    NoPageImages, PageImage, PageImageSource,
+    NoPageImages, PageImage, PageImageSource, VttCueSetting, VttCueSettings,
 };
 pub use types::{
     DoclingDocument, GroupItem, GroupLabel, PageItem, PictureItem, ProvenanceItem, RefItem,

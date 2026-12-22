@@ -101,6 +101,37 @@ with two lines
 }
 
 #[test]
+fn webvtt_cue_settings_round_trip() {
+    let source = b"WEBVTT\n\n00:00:01.000 --> 00:00:04.000 position:10% line:2 align:start size:80%\nFour settings.\n\n00:00:05.000 --> 00:00:06.500 vertical:rl region:fred align:end\nThe other two.\n";
+    let transcript = superdocuments::webvtt::parse(source).expect("parse");
+    assert!(transcript.cues.iter().all(|cue| !cue.settings.is_empty()));
+    let document = from_vtt(&transcript);
+    let rendered = document.export_to_vtt();
+    let again = superdocuments::webvtt::parse(rendered.as_bytes()).expect("re-parse");
+    assert_eq!(again.cues.len(), transcript.cues.len());
+    for (before, after) in transcript.cues.iter().zip(again.cues.iter()) {
+        assert_eq!(before.settings, after.settings);
+        assert_eq!(before.text, after.text);
+    }
+    let settings = superdocuments::docling::VttCueSettings::parse(&transcript.cues[0].settings);
+    assert_eq!(settings.position(), Some("10%"));
+    assert_eq!(settings.line(), Some("2"));
+    assert_eq!(settings.align(), Some("start"));
+    assert_eq!(settings.size(), Some("80%"));
+}
+
+#[test]
+fn webvtt_without_settings_renders_exactly_as_before() {
+    let source = b"WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nHello there.\n\n00:01.500 --> 00:02.000\nSecond cue\nwith two lines\n";
+    let transcript = superdocuments::webvtt::parse(source).expect("parse");
+    let document = from_vtt(&transcript);
+    assert_eq!(
+        document.export_to_vtt(),
+        "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nHello there.\n\n00:00:01.500 --> 00:00:02.000\nSecond cue\nwith two lines\n\n"
+    );
+}
+
+#[test]
 fn webvtt_of_a_document_without_times_has_no_cues() {
     let document = from_markdown("# A title\n\nSome prose.\n");
     let rendered = document.export_to_vtt();

@@ -303,7 +303,17 @@ impl Builder {
 
     /// Add a text item carrying a track source (a timed cue), for the WebVTT
     /// round trip, and return its `self_ref`.
-    pub fn add_text_with_source(&mut self, spec: TextSpec<'_>, source: Vec<TrackSource>) -> String {
+    ///
+    /// `settings` is the cue's WebVTT settings list. The DoclingDocument
+    /// contract has no field for it, so it is written beside the times on the
+    /// first track source (as `settings`); a document without settings is
+    /// byte-identical to one built before this parameter existed.
+    pub fn add_text_with_source(
+        &mut self,
+        spec: TextSpec<'_>,
+        source: Vec<TrackSource>,
+        settings: crate::docling::render::VttCueSettings,
+    ) -> String {
         let reference = self.add_text(spec);
         let index = self
             .doc
@@ -318,6 +328,16 @@ impl Builder {
             .and_then(|items| items.get_mut(index))
         {
             item["source"] = serde_json::to_value(source).unwrap_or(serde_json::Value::Null);
+            if !settings.is_empty() {
+                if let Some(first) = item
+                    .get_mut("source")
+                    .and_then(serde_json::Value::as_array_mut)
+                    .and_then(|sources| sources.first_mut())
+                {
+                    first["settings"] =
+                        serde_json::to_value(settings).unwrap_or(serde_json::Value::Null);
+                }
+            }
         }
         reference
     }
@@ -566,8 +586,8 @@ pub fn from_markdown(markdown: &str) -> DoclingDocument {
 }
 
 /// Export a WebVTT transcript: one text item per cue, carrying the cue's
-/// identifier and times as its `source`, so the document keeps the time
-/// structure and the WebVTT render can write the cues back.
+/// identifier, times and settings as its `source`, so the document keeps the
+/// time structure and the WebVTT render can write the cues back.
 pub fn from_vtt(transcript: &crate::webvtt::Transcript) -> DoclingDocument {
     let mut builder = Builder::new("document");
     for cue in &transcript.cues {
@@ -581,6 +601,7 @@ pub fn from_vtt(transcript: &crate::webvtt::Transcript) -> DoclingDocument {
         builder.add_text_with_source(
             TextSpec::new("text", cue.text.clone(), "#/body"),
             vec![source],
+            crate::docling::render::VttCueSettings::parse(&cue.settings),
         );
     }
     builder.finish()
