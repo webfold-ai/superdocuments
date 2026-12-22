@@ -314,6 +314,12 @@ async fn batch(
     payload: Result<Json<BatchRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(body) = payload.map_err(invalid_json)?;
+    if body.requests.len() > state.settings.max_batch_requests {
+        return Err(ApiError::batch_limit_exceeded(
+            body.requests.len(),
+            state.settings.max_batch_requests,
+        ));
+    }
     let mut results = Vec::with_capacity(body.requests.len());
     for (index, request) in body.requests.into_iter().enumerate() {
         let wait = bounded_wait(&state, request.wait_secs);

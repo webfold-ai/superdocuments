@@ -20,7 +20,13 @@ use crate::serve::error::ApiError;
 use crate::serve::state::AppState;
 
 /// The protocol revisions this server speaks, newest first.
-pub const PROTOCOL_VERSIONS: &[&str] = &["2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05"];
+pub const PROTOCOL_VERSIONS: &[&str] = &[
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+];
 
 /// The revision answered when a client names none.
 pub const FALLBACK_VERSION: &str = "2025-06-18";

@@ -2,6 +2,7 @@
 
 ### Added
 
+- The serve face (`superdocuments-serve` and `superdocuments-mcp`, behind the `serve` cargo feature): the OpenAPI-first HTTP conversion API (sync, async, batch, chunk; `http` and `file` sources with an address-class guard - scheme allow-list, resolved-address classification refusing loopback/private/link-local/unspecified/multicast and their IPv6 forms on every hop, a redirect-hop cap, a per-request timeout and a streaming size cap) and the MCP server over the same conversion code; the job store carries a stored-results budget and a per-result output cap. `docs/SERVE.md` is the operator checklist and the contract is served from `openapi/superdocuments-serve.openapi.json`.
 - `benches/conversion/`: the conversion benchmark harness - `documents` (per-fixture latency against anydoc), `throughput` (1 to 64 workers, five configurations, against anydoc) and `pdf_text` (character error rate and latency against poppler's `pdftotext` and Tesseract run directly) - with its rerun receipts under `benches/rerun/2026-12-14/`. `docs/BENCHMARKS.md` quotes only those receipts, each with its command, fixtures, machine and date; the README's benchmark section summarises them, and `benches/readme-charts` redraws the charts from them.
 - The copy-voice gate (`work/bin/copy_voice_gate.py`) runs in CI on the README, the benchmarks page and the docs.
 - A CI job builds the benchmark harness from its committed lockfile.

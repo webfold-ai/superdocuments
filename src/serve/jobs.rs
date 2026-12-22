@@ -12,9 +12,8 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use crate::serve::convert::Conversion;
 use crate::serve::error::ApiError;
@@ -298,19 +297,16 @@ impl JobStore {
     }
 }
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// A task id: time, a process counter and a per-process random seed, so it is
-/// not guessable from another id.
+/// A task id: 128 bits of per-process CSPRNG-seeded randomness, hex. Two
+/// independent `RandomState` keys (each drawn from the process CSPRNG) over a
+/// fixed input; no timestamp in the clear, no counter, so the id does not leak
+/// the time or the process's job count and cannot be guessed from another id.
 pub fn new_task_id() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u128(nanos);
-    hasher.write_u64(COUNTER.fetch_add(1, Ordering::Relaxed));
-    format!("{nanos:x}-{:x}", hasher.finish())
+    let mut first = std::collections::hash_map::RandomState::new().build_hasher();
+    let mut second = std::collections::hash_map::RandomState::new().build_hasher();
+    first.write_u128(0x5d17_08a3_9c2f_41be_8c6d_2a54_f0b7_1936);
+    second.write_u128(0x9e04_2b7c_16f8_a5d3_4c90_7be1_d26a_83f5);
+    format!("{:016x}{:016x}", first.finish(), second.finish())
 }
 
 #[cfg(test)]
@@ -491,5 +487,12 @@ mod tests {
     #[test]
     fn task_ids_differ() {
         assert_ne!(new_task_id(), new_task_id());
+    }
+
+    #[test]
+    fn a_task_id_is_128_random_bits() {
+        let id = new_task_id();
+        assert_eq!(id.len(), 32, "a task id is 128 bits of hex: {id}");
+        assert!(id.chars().all(|ch| ch.is_ascii_hexdigit()), "{id}");
     }
 }
