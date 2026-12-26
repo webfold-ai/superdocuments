@@ -681,10 +681,20 @@ fn overlay_transcode_geometry(
                 // than nothing — the bench scores position-equality, which
                 // becomes meaningful only once a real geometry backend is
                 // wired (per the inspector list).
-                let first = lookup
-                    .values()
-                    .next()
-                    .copied()
+                //
+                // The pick must be deterministic: the map's iteration order
+                // is randomised per instance (std's SipHash seed), so
+                // `lookup.values().next()` handed a different span's bbox to
+                // every render (the rotated-15deg PDF's docling-json moved
+                // across runs in one process and across processes). The first
+                // non-empty span in Transcode's own order — the same filter
+                // the map was built with — is the value "first" named here,
+                // and it is stable.
+                let first = geom_page
+                    .text_spans
+                    .iter()
+                    .find(|s| !s.text.trim().is_empty())
+                    .map(|s| (s.x0, s.y, (s.x1 - s.x0).max(0.0), 12.0))
                     .unwrap_or((0.0, 0.0, 0.0, 0.0));
                 region.bbox = Some(BBox {
                     x: first.0,

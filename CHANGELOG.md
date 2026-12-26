@@ -33,6 +33,16 @@
   no longer resamples (still range-checked, still set by webfold) and the JSONL `flamegraph` event is
   gone with the render stages it timed.
 
+### Fixed
+
+- The docling-json render of a PDF is deterministic: the document graph's Transcode geometry overlay
+  picked its fallback bbox with `HashMap::values().next()`, whose iteration order std randomises per
+  map instance, so the rotated-15deg fixture's render moved between runs (1,440 / 1,442 / 1,440
+  compact characters in one process, 1,438 / 1,440 / 1,440 in a second; the bbox fields moved, found
+  by the item 370 review's bbox probe). The fallback now takes the first non-empty span in Transcode's
+  own order, and `tests/docling_json_determinism.rs` is the oracle: the same fixture rendered twice in
+  one process and across two threads re-reads field for field with zero differing reads.
+
 # Changelog
 ## [0.10.1] - 2026-12-15
 
