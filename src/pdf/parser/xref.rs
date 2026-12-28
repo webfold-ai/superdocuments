@@ -142,17 +142,39 @@ fn header_at(bytes: &[u8], pos: usize) -> Option<(u32, u64, usize)> {
     Some((num as u32, gen, body))
 }
 
-/// Every occurrence of `needle`, in order (one linear pass).
-fn occurrences(bytes: &[u8], needle: &[u8]) -> Vec<usize> {
-    if needle.is_empty() || bytes.len() < needle.len() {
-        return Vec::new();
+/// Prepare both exact raw marker indexes in one byte pass. Token-boundary checks
+/// remain at the original consumers; embedded/raw occurrences are deliberately retained.
+fn end_markers(bytes: &[u8]) -> (Vec<usize>, Vec<usize>) {
+    let (mut objects, mut streams) = (Vec::new(), Vec::new());
+    let mut inspect = |i: usize| {
+        let tail = &bytes[i..];
+        if tail.starts_with(b"endobj") {
+            objects.push(i);
+        } else if tail.starts_with(b"endstream") {
+            streams.push(i);
+        }
+    };
+    // A word with no 'e' cannot start either marker. Safe little-endian loads
+    // preserve exact byte order; the scalar check removes any SWAR carry false positives.
+    let mut chunks = bytes.chunks_exact(8);
+    for (block, chunk) in chunks.by_ref().enumerate() {
+        let word = u64::from_le_bytes(chunk.try_into().expect("8-byte chunk")) ^ 0x6565656565656565;
+        if word.wrapping_sub(0x0101010101010101) & !word & 0x8080808080808080 != 0 {
+            for (offset, &byte) in chunk.iter().enumerate() {
+                if byte == b'e' {
+                    inspect(block * 8 + offset);
+                }
+            }
+        }
     }
-    bytes
-        .windows(needle.len())
-        .enumerate()
-        .filter(|(_, w)| *w == needle)
-        .map(|(i, _)| i)
-        .collect()
+    let tail = chunks.remainder();
+    let start = bytes.len() - tail.len();
+    for (offset, &byte) in tail.iter().enumerate() {
+        if byte == b'e' {
+            inspect(start + offset);
+        }
+    }
+    (objects, streams)
 }
 
 /// The first position in the sorted `positions` that is at or after `from`.
@@ -312,11 +334,12 @@ fn read_be(data: &[u8], at: usize, width: u64) -> Option<u64> {
 impl<'a> Loader<'a> {
     fn new(bytes: &'a [u8]) -> Self {
         let len = bytes.len() as u64;
+        let (endobj_at, endstream_at) = end_markers(bytes);
         Loader {
             bytes,
             len,
-            endobj_at: occurrences(bytes, b"endobj"),
-            endstream_at: occurrences(bytes, b"endstream"),
+            endobj_at,
+            endstream_at,
             map: Table::new(),
             streams: Vec::new(),
             stream_index: Table::new(),
@@ -869,3 +892,45 @@ pub(super) fn load(bytes: &[u8]) -> Result<Document, PdfError> {
 #[cfg(test)]
 #[path = "xref_tests.rs"]
 mod tests;
+#[cfg(test)]
+mod end_marker_tests {
+    use super::*;
+    #[test]
+    fn exact_dual_index_matches_windows_across_word_boundaries() {
+        let mut state = 0x2122459u64;
+        for len in 0..512 {
+            let mut bytes = vec![0u8; len];
+            for x in &mut bytes {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                *x = state as u8;
+            }
+            for (i, marker) in [b"endobj".as_slice(), b"endstream".as_slice()]
+                .into_iter()
+                .enumerate()
+            {
+                if len >= marker.len() {
+                    let p = (len + i * 13) % (len - marker.len() + 1);
+                    bytes[p..p + marker.len()].copy_from_slice(marker);
+                }
+            }
+            let reference = |needle: &[u8]| {
+                bytes
+                    .windows(needle.len())
+                    .enumerate()
+                    .filter(|(_, w)| *w == needle)
+                    .map(|(i, _)| i)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                end_markers(&bytes),
+                (reference(b"endobj"), reference(b"endstream"))
+            );
+        }
+        assert_eq!(
+            end_markers(b"\0endobjendstreamendobjendstrea"),
+            (vec![1, 16], vec![7])
+        );
+    }
+}

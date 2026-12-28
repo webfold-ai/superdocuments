@@ -406,19 +406,31 @@ fn matmul(m: &[f64; 6], n: &[f64; 6]) -> [f64; 6] {
 /// Extract the axis-aligned ruling lines from a content stream — tracking the CTM (`cm`/`q`/`Q`) and
 /// the path (`m`/`l`/`re`), emitting each segment in user space on a paint op. The grid the table is
 /// drawn with. Returns (horizontal rules `(y, x0, x1)`, vertical rules `(x, y0, y1)`).
-fn extract_rules(content: &[u8]) -> PageRules {
-    let (mut h, mut v): PageRules = (Vec::new(), Vec::new());
-    let mut ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-    let mut stack: Vec<[f64; 6]> = Vec::new();
-    let map = |c: &[f64; 6], px: f64, py: f64| {
-        (c[0] * px + c[2] * py + c[4], c[1] * px + c[3] * py + c[5])
-    };
-    let (mut cur, mut start) = ((0.0, 0.0), (0.0, 0.0));
-    let mut segs: Vec<((f64, f64), (f64, f64))> = Vec::new();
-    let mut ops: Vec<f64> = Vec::new();
-    let mut lex = Lex::new(content);
-    while let Some(t) = lex.next() {
-        match &t {
+#[derive(Default)]
+struct RuleFold {
+    rules: PageRules,
+    ctm: [f64; 6],
+    stack: Vec<[f64; 6]>,
+    cur: (f64, f64),
+    start: (f64, f64),
+    segs: Vec<((f64, f64), (f64, f64))>,
+    ops: Vec<f64>,
+}
+impl RuleFold {
+    fn new() -> Self {
+        Self {
+            ctm: [1., 0., 0., 1., 0., 0.],
+            ..Self::default()
+        }
+    }
+    fn push(&mut self, t: &Tok) {
+        let (h, v) = &mut self.rules;
+        let (mut ctm, mut cur, mut start) = (self.ctm, self.cur, self.start);
+        let (stack, segs, ops) = (&mut self.stack, &mut self.segs, &mut self.ops);
+        let map = |c: &[f64; 6], px: f64, py: f64| {
+            (c[0] * px + c[2] * py + c[4], c[1] * px + c[3] * py + c[5])
+        };
+        match t {
             Tok::Num(x) => ops.push(*x),
             Tok::Kw(op) => {
                 let n = ops.len();
@@ -483,8 +495,11 @@ fn extract_rules(content: &[u8]) -> PageRules {
             }
             _ => ops.clear(),
         }
+
+        self.ctm = ctm;
+        self.cur = cur;
+        self.start = start;
     }
-    (h, v)
 }
 
 /// Cluster coordinates within `tol` into `(center, count)`, sorted by center. Sorts the coordinates
@@ -1612,11 +1627,13 @@ impl Document {
                 let imgs = self.image_names(page);
                 let content = self.page_content(page, &mut contents);
                 let forms = self.form_texts(page, &mut contents);
-                let lines: Vec<Line> = extract_text(&content, &fonts, &imgs, &forms)
-                    .into_iter()
-                    .filter(|l| !l.text.trim().is_empty())
-                    .collect();
-                pdata.push((lines, extract_rules(&content)));
+                let mut rules = RuleFold::new();
+                let lines: Vec<Line> =
+                    extract_text_with_rules(&content, &fonts, &imgs, &forms, Some(&mut rules))
+                        .into_iter()
+                        .filter(|l| !l.text.trim().is_empty())
+                        .collect();
+                pdata.push((lines, rules.rules));
             }
         }
         pdata
@@ -1836,7 +1853,7 @@ impl Document {
         }
     }
 
-    fn page_content(&self, page: &Dict, cache: &mut ContentCache) -> Vec<u8> {
+    fn page_content(&self, page: &Dict, cache: &mut ContentCache) -> std::rc::Rc<Vec<u8>> {
         let mut bytes = Vec::new();
         // `/Contents` is a stream or an array of streams (ISO 32000-1 7.7.3.3), and either may be reached
         // through an indirect reference: Aspose.Pdf writes `/Contents 13 0 R` with `13 0 obj [14 0 R 15 0 R] endobj`.
@@ -1855,14 +1872,14 @@ impl Document {
                 Some(Object::Array(a)) => append_array(a, cache, &mut bytes),
                 _ => {
                     if let Some(b) = cache.stream(self, *n, *g) {
-                        bytes.extend_from_slice(&b);
+                        return b;
                     }
                 }
             },
             Some(Object::Array(a)) => append_array(a, cache, &mut bytes),
             _ => {}
         }
-        bytes
+        std::rc::Rc::new(bytes)
     }
 }
 
@@ -2180,6 +2197,15 @@ fn extract_text(
     imgs: &Table<String, u32>,
     forms: &Table<String, FormText>,
 ) -> Vec<Line> {
+    extract_text_with_rules(content, fonts, imgs, forms, None)
+}
+fn extract_text_with_rules(
+    content: &[u8],
+    fonts: &Table<String, CMap>,
+    imgs: &Table<String, u32>,
+    forms: &Table<String, FormText>,
+    mut rules: Option<&mut RuleFold>,
+) -> Vec<Line> {
     let mut p = Pen::new();
     // The CTM (`cm`/`q`/`Q`), tracked only to place Form XObjects: page text is laid out in text
     // space, so a form's lines are mapped relative to the CTM in force at the last `BT`.
@@ -2188,10 +2214,15 @@ fn extract_text(
     let mut text_ctm = ctm;
     let mut font: Option<&CMap> = None; // the current font's CMap, set by Tf (the Map face)
     let mut ops: Vec<Tok> = Vec::new();
+    let mut nums: Vec<f64> = Vec::new();
     let mut lex = Lex::new(content);
     while let Some(t) = lex.next() {
+        if let Some(r) = rules.as_deref_mut() {
+            r.push(&t);
+        }
         if let Tok::Kw(op) = &t {
-            let nums: Vec<f64> = ops.iter().filter_map(num).collect();
+            nums.clear();
+            nums.extend(ops.iter().filter_map(num));
             let last_str = || ops.iter().rev().find(|t| matches!(t, Tok::Str(_)));
             match op.as_str() {
                 "cm" if nums.len() >= 6 => {
@@ -3215,5 +3246,50 @@ mod review_tests {
         let mut out = String::new();
         emit_lines(&mut out, &lines, &[], 10.0);
         assert!(out.starts_with("introalpha"), "markdown: {out:?}");
+    }
+}
+#[cfg(test)]
+mod preparation_tests {
+    use super::*;
+    #[test]
+    fn shared_page_tokens_preserve_independent_operand_rules_and_text() {
+        let bytes=b"q 1 0 0 1 10 20 cm 0 0 20 10 re S 100 /irrelevant 1 2 m 9 2 l S BT /F1 12 Tf 0 0 Td (Hello) Tj ET Q";
+        let fonts = Table::new();
+        let images = Table::new();
+        let forms = Table::new();
+        let independent = extract_text(bytes, &fonts, &images, &forms);
+        let mut rules = RuleFold::new();
+        let combined = extract_text_with_rules(bytes, &fonts, &images, &forms, Some(&mut rules));
+        assert_eq!(
+            independent.iter().map(|l| &l.text).collect::<Vec<_>>(),
+            combined.iter().map(|l| &l.text).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            rules.rules.0,
+            vec![(20., 10., 30.), (30., 10., 30.), (22., 11., 19.)]
+        );
+        assert_eq!(rules.rules.1, vec![(30., 20., 30.), (10., 20., 30.)]);
+    }
+    #[test]
+    fn direct_page_stream_borrows_and_indirect_arrays_keep_separators() {
+        let mut doc = Document::default();
+        doc.set_object(1, Object::Stream(Dict::new(), b"BT".to_vec()));
+        doc.set_object(2, Object::Stream(Dict::new(), b"ET".to_vec()));
+        doc.set_object(3, Object::Array(vec![Object::Ref(1, 0), Object::Ref(2, 0)]));
+        doc.gens.put(1, 0);
+        doc.gens.put(2, 0);
+        doc.gens.put(3, 0);
+        let mut page = Dict::new();
+        page.put("Contents".into(), Object::Ref(1, 0));
+        let mut cache = ContentCache::new();
+        let one = doc.page_content(&page, &mut cache);
+        assert!(std::rc::Rc::ptr_eq(
+            &one,
+            &cache.stream(&doc, 1, 0).unwrap()
+        ));
+        page.put("Contents".into(), Object::Ref(3, 0));
+        assert_eq!(doc.page_content(&page, &mut cache).as_slice(), b"BT\nET\n");
+        page.put("Contents".into(), Object::Ref(1, 1));
+        assert!(doc.page_content(&page, &mut cache).is_empty());
     }
 }
