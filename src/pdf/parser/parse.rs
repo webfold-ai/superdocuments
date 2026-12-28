@@ -327,7 +327,28 @@ impl Document {
 // ── the layout fold: page tree → content → the text accumulator → markdown ──
 
 /// The drawn rules of a page: horizontal `(y, x0, x1)` and vertical `(x, y0, y1)`.
-type PageRules = (Vec<(f64, f64, f64)>, Vec<(f64, f64, f64)>);
+type DrawnRules = (Vec<Rule>, Vec<Rule>);
+#[derive(Clone, Copy)]
+struct FillRect {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+}
+struct PageRules {
+    h: Vec<Rule>,
+    v: Vec<Rule>,
+    fills: Option<Vec<FillRect>>,
+}
+impl Default for PageRules {
+    fn default() -> Self {
+        Self {
+            h: Vec::new(),
+            v: Vec::new(),
+            fills: Some(Vec::new()),
+        }
+    }
+}
 /// One page's laid-out lines with its drawn rules.
 struct PageEvidence {
     page_object: u32,
@@ -421,6 +442,7 @@ struct RuleFold {
     start: (f64, f64),
     segs: Vec<((f64, f64), (f64, f64))>,
     subpaths: Vec<usize>,
+    subpath_curves: Vec<bool>,
     ops: Vec<f64>,
 }
 impl RuleFold {
@@ -428,16 +450,18 @@ impl RuleFold {
         Self {
             ctm: [1., 0., 0., 1., 0., 0.],
             subpaths: vec![0],
+            subpath_curves: vec![false],
             ..Self::default()
         }
     }
     fn push(&mut self, t: &Tok) {
-        let (h, v) = &mut self.rules;
+        let PageRules { h, v, fills } = &mut self.rules;
         let (mut ctm, mut cur, mut start) = (self.ctm, self.cur, self.start);
-        let (stack, segs, subpaths, ops) = (
+        let (stack, segs, subpaths, subpath_curves, ops) = (
             &mut self.stack,
             &mut self.segs,
             &mut self.subpaths,
+            &mut self.subpath_curves,
             &mut self.ops,
         );
         let map = |c: &[f64; 6], px: f64, py: f64| {
@@ -468,8 +492,11 @@ impl RuleFold {
                         }
                     }
                     "m" if n >= 2 => {
-                        if subpaths.last().copied() != Some(segs.len()) {
-                            subpaths.push(segs.len())
+                        if subpaths.last().copied() != Some(segs.len())
+                            || subpath_curves.last().copied() == Some(true)
+                        {
+                            subpaths.push(segs.len());
+                            subpath_curves.push(false);
                         }
                         let p = map(&ctm, ops[n - 2], ops[n - 1]);
                         cur = p;
@@ -481,8 +508,11 @@ impl RuleFold {
                         cur = p;
                     }
                     "re" if n >= 4 => {
-                        if subpaths.last().copied() != Some(segs.len()) {
-                            subpaths.push(segs.len())
+                        if subpaths.last().copied() != Some(segs.len())
+                            || subpath_curves.last().copied() == Some(true)
+                        {
+                            subpaths.push(segs.len());
+                            subpath_curves.push(false);
                         }
                         let (x, y, w, hh) = (ops[n - 4], ops[n - 3], ops[n - 2], ops[n - 1]);
                         let (a, b, c, e) = (
@@ -495,8 +525,16 @@ impl RuleFold {
                         cur = a;
                         start = a;
                     }
+                    "c" | "v" | "y" if n >= 2 => {
+                        if let Some(flag) = subpath_curves.last_mut() {
+                            *flag = true
+                        }
+                        cur = map(&ctm, ops[n - 2], ops[n - 1]);
+                    }
                     "h" => {
-                        segs.push((cur, start));
+                        if cur != start {
+                            segs.push((cur, start))
+                        }
                         cur = start;
                     }
                     // A pure fill paints an area, not its outline. Only a
@@ -504,22 +542,39 @@ impl RuleFold {
                     // broad background/inner shading cannot create phantom cells.
                     "f" | "F" | "f*" => {
                         for (i, &a) in subpaths.iter().enumerate() {
+                            if subpath_curves[i] {
+                                continue;
+                            }
                             let b = subpaths.get(i + 1).copied().unwrap_or(segs.len());
-                            if let Some((horizontal, rule)) = thin_filled_rule(&segs[a..b]) {
-                                if horizontal {
-                                    h.push(rule)
-                                } else {
-                                    v.push(rule)
+                            if let Some(q) = closed_quad(&segs[a..b]) {
+                                if let Some((horizontal, rule)) = thin_filled_quad(&q) {
+                                    if horizontal {
+                                        h.push(rule)
+                                    } else {
+                                        v.push(rule)
+                                    }
+                                } else if let Some(rect) = axis_filled_rect(&q) {
+                                    if let Some(areas) = fills.as_mut() {
+                                        if areas.len() < MAX_RULES {
+                                            areas.push(rect)
+                                        } else {
+                                            *fills = None
+                                        }
+                                    }
                                 }
                             }
                         }
                         segs.clear();
                         subpaths.truncate(1);
+                        subpath_curves.truncate(1);
+                        subpath_curves[0] = false;
                     }
                     // PDF n ends the current path without painting (including clipping paths).
                     "n" => {
                         segs.clear();
                         subpaths.truncate(1);
+                        subpath_curves.truncate(1);
+                        subpath_curves[0] = false;
                     }
                     "S" | "s" | "B" | "B*" | "b" | "b*" => {
                         if matches!(op.as_str(), "s" | "b" | "b*") {
@@ -533,6 +588,8 @@ impl RuleFold {
                             }
                         }
                         subpaths.truncate(1);
+                        subpath_curves.truncate(1);
+                        subpath_curves[0] = false;
                     }
                     _ => {}
                 }
@@ -547,81 +604,122 @@ impl RuleFold {
     }
 }
 #[cfg(test)]
-fn extract_rules(content: &[u8]) -> PageRules {
+fn extract_rules(content: &[u8]) -> DrawnRules {
     let mut fold = RuleFold::new();
     let mut lex = Lex::new(content);
     while let Some(t) = lex.next() {
         fold.push(&t)
     }
-    fold.rules
+    (fold.rules.h, fold.rules.v)
 }
 
 // The two edges of a filled rule are a single painted stripe. A wide
 // rectangle (cell background, chart bar, page fill) is not a stroked line.
 // Use the existing rule intersection tolerance as maximum line thickness,
 // not a font/table score or a minimum column spacing.
-fn thin_filled_rule(path: &[((f64, f64), (f64, f64))]) -> Option<(bool, Rule)> {
+fn closed_quad(path: &[((f64, f64), (f64, f64))]) -> Option<[(f64, f64); 4]> {
     if !(3..=4).contains(&path.len()) {
         return None;
     }
-    let (mut xmin, mut ymin, mut xmax, mut ymax) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for &(a, b) in path {
-        for (x, y) in [a, b] {
-            if !x.is_finite() || !y.is_finite() {
-                return None;
-            }
-            xmin = xmin.min(x);
-            xmax = xmax.max(x);
-            ymin = ymin.min(y);
-            ymax = ymax.max(y);
+    let mut q = [path[0].0; 4];
+    for i in 0..3 {
+        if path[i].0 != q[i] || path[i].0 == path[i].1 {
+            return None;
         }
+        q[i + 1] = path[i].1;
     }
-    let (w, h) = (xmax - xmin, ymax - ymin);
-    if w <= 0. || h <= 0. {
+    if path.len() == 4 && (path[3].0 != q[3] || path[3].1 != q[0]) {
         return None;
     }
-    let eps = 1e-6_f64;
-    let corner = |(x, y): (f64, f64)| -> Option<u8> {
-        let x = if (x - xmin).abs() <= eps {
+    if q[3] == q[0] || q.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+        return None;
+    }
+    // A simple convex quadrilateral, not a self-crossing or degenerate path.
+    let mut sign = 0.;
+    for i in 0..4 {
+        let (a, b, c) = (q[i], q[(i + 1) % 4], q[(i + 2) % 4]);
+        let cross = (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0);
+        if !cross.is_finite() || cross == 0. {
+            return None;
+        }
+        if sign != 0. && f64::signum(sign) != cross.signum() {
+            return None;
+        }
+        sign = cross;
+    }
+    Some(q)
+}
+fn quad_bounds(q: &[(f64, f64); 4]) -> (f64, f64, f64, f64) {
+    q.iter().fold(
+        (f64::MAX, f64::MAX, f64::MIN, f64::MIN),
+        |(x0, y0, x1, y1), &(x, y)| (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+    )
+}
+fn thin_filled_quad(q: &[(f64, f64); 4]) -> Option<(bool, Rule)> {
+    let q = *q;
+    let (x0, y0, x1, y1) = quad_bounds(&q);
+    let (w, h) = (x1 - x0, y1 - y0);
+    let horizontal = if h <= JOIN_RULE_TOL && w > 3. {
+        true
+    } else if w <= JOIN_RULE_TOL && h > 3. {
+        false
+    } else {
+        return None;
+    };
+    let axes = if horizontal {
+        q
+    } else {
+        q.map(|(x, y)| (y, x))
+    };
+    let (_, lo, _, hi) = quad_bounds(&axes);
+    let thick = hi - lo;
+    let eps = 1e-6;
+    let mut rails = [None, None];
+    // Opposing long edges must be parallel. Beveled ends are admissible
+    // only when their inset is no more than the actual stripe thickness.
+    // Read the true centreline crossing, not the bounding-box silhouette.
+    for i in 0..4 {
+        let (a, b) = (axes[i], axes[(i + 1) % 4]);
+        if (a.1 - b.1).abs() > eps || (a.0 - b.0).abs() <= 3. {
+            continue;
+        }
+        let side = if (a.1 - lo).abs() <= eps {
             0
-        } else if (x - xmax).abs() <= eps {
+        } else if (a.1 - hi).abs() <= eps {
             1
         } else {
             return None;
         };
-        let y = if (y - ymin).abs() <= eps {
-            0
-        } else if (y - ymax).abs() <= eps {
-            2
-        } else {
-            return None;
-        };
-        Some(x + y)
-    };
-    let mut seen = 0u8;
-    let mut previous = corner(path[0].0)?;
-    let first = previous;
-    for &(a, b) in path {
-        let (a, b) = (corner(a)?, corner(b)?);
-        if a != previous || !matches!(a ^ b, 1 | 2) {
+        if rails[side].replace((a.0.min(b.0), a.0.max(b.0))).is_some() {
             return None;
         }
-        seen |= 1 << a;
-        seen |= 1 << b;
-        previous = b;
     }
-    if seen != 15 || (previous != first && !matches!(previous ^ first, 1 | 2)) {
+    let (a, b) = (rails[0]?, rails[1]?);
+    if (a.0 - b.0).abs() > thick + eps || (a.1 - b.1).abs() > thick + eps {
         return None;
     }
-    if h <= JOIN_RULE_TOL && w > 3. {
-        Some((true, (ymin + h / 2., xmin, xmax)))
-    } else if w <= JOIN_RULE_TOL && h > 3. {
-        Some((false, (xmin + w / 2., ymin, ymax)))
-    } else {
-        None
+    let (l, r) = ((a.0 + b.0) / 2., (a.1 + b.1) / 2.);
+    if r - l <= 3. {
+        return None;
     }
+    Some((horizontal, (lo + thick / 2., l, r)))
 }
 
+fn axis_filled_rect(q: &[(f64, f64); 4]) -> Option<FillRect> {
+    let (x0, y0, x1, y1) = quad_bounds(q);
+    let (w, h) = (x1 - x0, y1 - y0);
+    if w <= JOIN_RULE_TOL || h <= JOIN_RULE_TOL || w > MAX_TABLE_SPAN || h > MAX_TABLE_SPAN {
+        return None;
+    }
+    let eps = 1e-6;
+    if q.iter().any(|&(x, y)| {
+        ((x - x0).abs() > eps && (x - x1).abs() > eps)
+            || ((y - y0).abs() > eps && (y - y1).abs() > eps)
+    }) {
+        return None;
+    }
+    Some(FillRect { x0, y0, x1, y1 })
+}
 /// Cluster coordinates within `tol` into `(center, count)`, sorted by center. Sorts the coordinates
 /// once (`O(n log n)`), then a single linear pass accumulates each cluster as a running sum+count —
 /// the center is the B/U ratio `sum/count`, `O(1)` amortized per coordinate *within that pass*.
@@ -909,8 +1007,26 @@ fn add_cand(out: &mut Vec<Cand>, lines: &[Line], rowys: Vec<f64>, colxs: Vec<f64
 /// borderless gutters on the strict prose gate. Every step is O(1)/element on the accumulator
 /// (coordinate buckets, projection depth); the only sorts are on the tiny rule/column lists (the page,
 /// the null cell) — never the document.
-fn table_candidates(lines: &[Line], h: &[(f64, f64, f64)], v: &[(f64, f64, f64)]) -> Vec<Cand> {
-    let mut out = ruled_candidates(lines, h, v);
+fn table_candidates(lines: &[Line], rules: &PageRules) -> Vec<Cand> {
+    let mut out = ruled_candidates(lines, &rules.h, &rules.v);
+    if let Some(fills) = rules.fills.as_ref() {
+        for c in occupied_candidates(lines, &rules.h, fills) {
+            // An occupied partition may supply missing bands of a compatible
+            // partial ruled region, but cannot override contradictory axes.
+            let compatible = |o: &Cand| {
+                !o.geo_ok
+                    || (contains_grid(&c, o)
+                        && o.colxs.iter().all(|x| axis_at(&c.colxs, *x).is_some())
+                        && o.rowys
+                            .iter()
+                            .all(|y| c.rowys.iter().any(|z| (z - y).abs() <= JOIN_RULE_TOL)))
+            };
+            if c.geo_ok && out.iter().all(|o| !overlaps_grid(&c, o) || compatible(o)) {
+                out.retain(|o| !overlaps_grid(&c, o));
+                out.push(c);
+            }
+        }
+    }
     // Tables with no drawn rules (or on a page whose rules bound only one of several tables): runs of
     // consecutive lines that each break into two or more cells. A block that a ruled grid already covers
     // is left to it.
@@ -1396,9 +1512,14 @@ fn interval_separator(intervals: &[(f64, f64)], lo: f64, hi: f64) -> Separator {
         Separator::Partial
     }
 }
+enum GridBasis {
+    Drawn,
+    Occupied { source_rects: Vec<Vec<usize>> },
+}
 struct GridTopology {
     owner: Vec<usize>,
     spans: Vec<(usize, usize)>,
+    basis: GridBasis,
 }
 fn drawn_topology(rowys: &[f64], colxs: &[f64], h: &[Rule], v: &[Rule]) -> GridTopology {
     let (nr, nc) = (rowys.len() - 1, colxs.len() - 1);
@@ -1450,7 +1571,11 @@ fn drawn_topology(rowys: &[f64], colxs: &[f64], h: &[Rule], v: &[Rule]) -> GridT
             }
         }
     }
-    GridTopology { owner, spans }
+    GridTopology {
+        owner,
+        spans,
+        basis: GridBasis::Drawn,
+    }
 }
 // Collinear pieces are one separator even when a short intermediate
 // subpath never touches a perpendicular line. Keep observed intervals;
@@ -1480,6 +1605,337 @@ fn join_collinear(rules: &[Rule], offset: usize, sets: &mut RuleSets, pairs: &mu
         }
     }
     true
+}
+// Occupied rectangles are separate source observations. A row of touching
+// rectangles can describe a partition even without painted separator lines.
+// A full-width decorative area alone never supplies columns or a merged span.
+struct FillRow {
+    top: f64,
+    bottom: f64,
+    axes: Vec<f64>,
+    ids: Vec<Vec<usize>>,
+}
+fn axis_at(axes: &[f64], x: f64) -> Option<usize> {
+    let i = axes.partition_point(|a| *a < x - JOIN_RULE_TOL);
+    let j = axes.partition_point(|a| *a <= x + JOIN_RULE_TOL);
+    (j == i + 1).then_some(i)
+}
+fn occupied_rows(fills: &[FillRect]) -> Vec<FillRow> {
+    let mut order: Vec<_> = (0..fills.len()).collect();
+    order.sort_by(|&i, &j| {
+        fills[j]
+            .y1
+            .total_cmp(&fills[i].y1)
+            .then(fills[j].y0.total_cmp(&fills[i].y0))
+            .then(fills[i].x0.total_cmp(&fills[j].x0))
+    });
+    let mut rows = Vec::new();
+    let mut p = 0;
+    while p < order.len() {
+        let anchor = fills[order[p]];
+        let mut end = p + 1;
+        while end < order.len()
+            && (fills[order[end]].y1 - anchor.y1).abs() <= JOIN_RULE_TOL
+            && (fills[order[end]].y0 - anchor.y0).abs() <= JOIN_RULE_TOL
+        {
+            end += 1
+        }
+        let mut group = order[p..end].to_vec();
+        group.sort_by(|&i, &j| {
+            fills[i]
+                .x0
+                .total_cmp(&fills[j].x0)
+                .then(fills[i].x1.total_cmp(&fills[j].x1))
+        });
+        let mut cells: Vec<(FillRect, Vec<usize>)> = Vec::new();
+        let flush = |cells: &mut Vec<(FillRect, Vec<usize>)>, rows: &mut Vec<FillRow>| {
+            if cells.len() >= 2 {
+                let mut axes = vec![cells[0].0.x0];
+                for w in cells.windows(2) {
+                    axes.push((w[0].0.x1 + w[1].0.x0) / 2.)
+                }
+                axes.push(cells.last().unwrap().0.x1);
+                if axes.windows(2).all(|w| w[1] - w[0] > 2. * JOIN_RULE_TOL) {
+                    rows.push(FillRow {
+                        top: anchor.y1,
+                        bottom: anchor.y0,
+                        axes,
+                        ids: cells.drain(..).map(|(_, ids)| ids).collect(),
+                    });
+                }
+            }
+            cells.clear()
+        };
+        for id in group {
+            let rect = fills[id];
+            if let Some((prev, ids)) = cells.last_mut() {
+                if rect.x0 == prev.x0
+                    && rect.x1 == prev.x1
+                    && rect.y0 == prev.y0
+                    && rect.y1 == prev.y1
+                {
+                    ids.push(id);
+                    continue;
+                }
+                if (rect.x0 - prev.x1).abs() > JOIN_RULE_TOL {
+                    flush(&mut cells, &mut rows)
+                }
+            }
+            cells.push((rect, vec![id]));
+        }
+        flush(&mut cells, &mut rows);
+        p = end;
+    }
+    rows.sort_by(|a, b| {
+        b.top
+            .total_cmp(&a.top)
+            .then(a.axes[0].total_cmp(&b.axes[0]))
+    });
+    rows
+}
+struct BaselineIndex<'a> {
+    lines: Vec<&'a Line>,
+}
+impl<'a> BaselineIndex<'a> {
+    fn new(lines: &'a [Line]) -> Self {
+        let mut lines: Vec<_> = lines
+            .iter()
+            .filter(|l| l.y.is_finite() && !l.text.starts_with('\u{0}'))
+            .collect();
+        lines.sort_by(|a, b| a.y.total_cmp(&b.y));
+        Self { lines }
+    }
+    fn gap_multicol(&self, axes: &[f64], lo: f64, hi: f64) -> bool {
+        let start = self.lines.partition_point(|l| l.y <= lo + JOIN_RULE_TOL);
+        let end = self.lines.partition_point(|l| l.y < hi - JOIN_RULE_TOL);
+        if start >= end {
+            return false;
+        }
+        let mut first: Option<(f64, usize)> = None;
+        for l in &self.lines[start..end] {
+            for &(x, _, _, _) in &l.segs {
+                let Some(c) = grid_col(axes, x) else { continue };
+                match first {
+                    Some((y, prior)) if (l.y - y).abs() <= JOIN_RULE_TOL => {
+                        if prior != c {
+                            return true;
+                        }
+                    }
+                    _ => first = Some((l.y, c)),
+                }
+            }
+        }
+        false
+    }
+}
+fn same_axes(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= JOIN_RULE_TOL)
+}
+fn fits_axes(row: &FillRow, axes: &[f64]) -> bool {
+    (row.axes[0] - axes[0]).abs() <= JOIN_RULE_TOL
+        && (*row.axes.last().unwrap() - *axes.last().unwrap()).abs() <= JOIN_RULE_TOL
+        && row.axes.iter().all(|x| axis_at(axes, *x).is_some())
+}
+fn occupied_candidates(lines: &[Line], h: &[Rule], fills: &[FillRect]) -> Vec<Cand> {
+    let rows = occupied_rows(fills);
+    if rows.len() < 2 {
+        return Vec::new();
+    }
+    let baselines = BaselineIndex::new(lines);
+    let mut out = Vec::new();
+    let mut processed = vec![false; rows.len()];
+    let mut comparisons = 0usize;
+    // A base grid needs two independently observed full rows. Smaller
+    // aligned rows can then express actual horizontal merged ownership.
+    for (i, base) in rows.iter().enumerate() {
+        if processed[i] {
+            continue;
+        }
+        let mut compatibles = Vec::new();
+        let mut corroborating = 0;
+        for (j, row) in rows.iter().enumerate() {
+            comparisons += 1;
+            if comparisons > MAX_RULE_PAIR_CHECKS {
+                return Vec::new();
+            }
+            if !processed[j] && fits_axes(row, &base.axes) {
+                if same_axes(&row.axes, &base.axes) {
+                    corroborating += 1
+                }
+                compatibles.push(j)
+            }
+        }
+        if corroborating < 2 {
+            continue;
+        }
+        let mut chunks = Vec::<Vec<usize>>::new();
+        for j in compatibles {
+            let row = &rows[j];
+            if let Some(last) = chunks.last_mut() {
+                let prev = &rows[*last.last().unwrap()];
+                if row.top <= prev.bottom + JOIN_RULE_TOL
+                    && (prev.bottom - row.top <= JOIN_RULE_TOL
+                        || baselines.gap_multicol(&base.axes, row.top, prev.bottom))
+                {
+                    last.push(j);
+                    continue;
+                }
+            }
+            chunks.push(vec![j]);
+        }
+        for chunk in chunks {
+            if chunk
+                .iter()
+                .filter(|&&j| same_axes(&rows[j].axes, &base.axes))
+                .count()
+                < 2
+            {
+                continue;
+            }
+            let xs = base.axes.clone();
+            let mut ys = Vec::new();
+            for &j in &chunk {
+                ys.push(rows[j].bottom);
+                ys.push(rows[j].top)
+            }
+            let min = rows[*chunk.last().unwrap()].bottom;
+            let max = rows[chunk[0]].top;
+            let inside_area = |y: f64| {
+                chunk
+                    .iter()
+                    .any(|&j| y > rows[j].bottom + JOIN_RULE_TOL && y < rows[j].top - JOIN_RULE_TOL)
+            };
+            let mut outside = Vec::new();
+            for &(y, x0, x1) in h {
+                if x0 > xs[0] + JOIN_RULE_TOL || x1 < *xs.last().unwrap() - JOIN_RULE_TOL {
+                    continue;
+                }
+                if y >= min - JOIN_RULE_TOL && y <= max + JOIN_RULE_TOL && !inside_area(y) {
+                    ys.push(y)
+                } else {
+                    outside.push(y)
+                }
+            }
+            // Only a neighboring observed rule with physically aligned text
+            // can extend an unshaded outer row. Do not span a blank inter-table gap.
+            if let Some(y) = outside
+                .iter()
+                .copied()
+                .filter(|y| *y > max + JOIN_RULE_TOL)
+                .min_by(f64::total_cmp)
+            {
+                if baselines.gap_multicol(&xs, max, y) {
+                    ys.push(y)
+                }
+            }
+            if let Some(y) = outside
+                .iter()
+                .copied()
+                .filter(|y| *y < min - JOIN_RULE_TOL)
+                .max_by(f64::total_cmp)
+            {
+                if baselines.gap_multicol(&xs, y, min) {
+                    ys.push(y)
+                }
+            }
+            let mut ys = cluster_coords(ys, JOIN_RULE_TOL);
+            ys.reverse();
+            let prior = out.len();
+            add_cand(&mut out, lines, ys, xs, false);
+            if out.len() == prior {
+                continue;
+            }
+            let c = out.last_mut().unwrap();
+            let st = region_stats(lines, &c.rowys, &c.colxs, false);
+            c.geo_ok = st.fill_pct >= 15 && st.multi_col_pct >= 50;
+            let (nr, nc) = (st.nr, st.nc);
+            let mut owner: Vec<_> = (0..nr * nc).collect();
+            let mut spans = vec![(1, 1); nr * nc];
+            let mut source_rects = vec![Vec::new(); nr * nc];
+            let mut valid = true;
+            for &j in &chunk {
+                let row = &rows[j];
+                let r = c.rowys.windows(2).position(|w| {
+                    (w[0] - row.top).abs() <= JOIN_RULE_TOL
+                        && (w[1] - row.bottom).abs() <= JOIN_RULE_TOL
+                });
+                let Some(r) = r else {
+                    valid = false;
+                    break;
+                };
+                for (k, ids) in row.ids.iter().enumerate() {
+                    let (a, b) = (
+                        axis_at(&c.colxs, row.axes[k]),
+                        axis_at(&c.colxs, row.axes[k + 1]),
+                    );
+                    let (Some(a), Some(b)) = (a, b) else {
+                        valid = false;
+                        break;
+                    };
+                    if a >= b || b > nc || (a..b).any(|q| !source_rects[r * nc + q].is_empty()) {
+                        valid = false;
+                        break;
+                    }
+                    let idx = r * nc + a;
+                    spans[idx] = (1, b - a);
+                    source_rects[idx] = ids.clone();
+                    for q in a..b {
+                        owner[r * nc + q] = idx
+                    }
+                }
+                if !valid {
+                    break;
+                }
+            }
+            if valid {
+                c.topology = Some(GridTopology {
+                    owner,
+                    spans,
+                    basis: GridBasis::Occupied { source_rects },
+                });
+                for &j in &chunk {
+                    processed[j] = true
+                }
+            } else {
+                out.pop();
+            }
+        }
+    }
+    out
+}
+// Open ruled tables can omit the painted outside frame. Infer the outer
+// lattice boundary only from *repeated independent* perpendicular rule
+// endpoints. The source rule set is unchanged: inferred exterior edges
+// do not qualify as painted perimeter evidence for any merged span.
+fn outer_axes(mut axes: Vec<f64>, perpendicular: &[Rule]) -> Vec<f64> {
+    if axes.is_empty() || perpendicular.len() < 2 {
+        return axes;
+    }
+    let lo = perpendicular.iter().map(|r| r.1).fold(f64::MAX, f64::min);
+    let hi = perpendicular.iter().map(|r| r.2).fold(f64::MIN, f64::max);
+    let supported = |endpoint: f64, lower: bool| {
+        let mut first = None;
+        perpendicular.iter().any(|&(axis, a, b)| {
+            let x = if lower { a } else { b };
+            if (x - endpoint).abs() > JOIN_RULE_TOL {
+                return false;
+            }
+            match first {
+                None => {
+                    first = Some(axis);
+                    false
+                }
+                Some(a) => (axis - a).abs() > JOIN_RULE_TOL,
+            }
+        })
+    };
+    if lo < axes[0] - JOIN_RULE_TOL && supported(lo, true) {
+        axes.insert(0, lo)
+    }
+    if hi > *axes.last().unwrap() + JOIN_RULE_TOL && supported(hi, false) {
+        axes.push(hi)
+    }
+    axes
 }
 fn ruled_candidates(lines: &[Line], h: &[Rule], v: &[Rule]) -> Vec<Cand> {
     let mut out = Vec::new();
@@ -1534,8 +1990,8 @@ fn ruled_candidates(lines: &[Line], h: &[Rule], v: &[Rule]) -> Vec<Cand> {
     }
     let mut found = false;
     for (_, (hh, vv)) in components {
-        let mut ys = cluster_coords(hh.iter().map(|r| r.0).collect(), 3.);
-        let xs = cluster_coords(vv.iter().map(|r| r.0).collect(), 3.);
+        let mut ys = outer_axes(cluster_coords(hh.iter().map(|r| r.0).collect(), 3.), &vv);
+        let xs = outer_axes(cluster_coords(vv.iter().map(|r| r.0).collect(), 3.), &hh);
         if ys.len() < 3 || xs.len() < 3 {
             continue;
         }
@@ -1706,6 +2162,13 @@ fn emit_grid_table<'a>(
         }
     }
     if let Some(t) = topology {
+        if let GridBasis::Occupied { source_rects } = &t.basis {
+            debug_assert_eq!(source_rects.len(), nr * nc);
+            debug_assert!(source_rects
+                .iter()
+                .enumerate()
+                .all(|(i, ids)| ids.is_empty() || t.owner[i] == i));
+        }
         // Transfer each source cell once, in stable row-major order, to its
         // proven rectangular owner. Existing text is neither copied nor lost.
         for k in 0..nr * nc {
@@ -2175,14 +2638,9 @@ impl PreparedLayout<'_> {
             .max_by_key(|(_, c)| **c)
             .map(|(k, _)| *k as f64 / 2.0)
             .unwrap_or(0.0);
-        for PageEvidence {
-            lines,
-            rules: (h, v),
-            ..
-        } in pdata
-        {
+        for PageEvidence { lines, rules, .. } in pdata {
             // generate candidates, then GATE by the seed (if given) or the geometric hand-read.
-            let mut cands: Vec<Cand> = table_candidates(lines, h, v)
+            let mut cands: Vec<Cand> = table_candidates(lines, rules)
                 .into_iter()
                 .filter(|c| match seed {
                     Some(s) => s.classify_or(c.feat, c.geo_ok),
@@ -2325,13 +2783,8 @@ impl Document {
     /// candidate is a positive; a non-table doc's any candidate is a negative; the rest are ambiguous).
     pub fn table_candidate_feats(&self) -> Vec<(u64, bool)> {
         let mut out = Vec::new();
-        for PageEvidence {
-            lines,
-            rules: (h, v),
-            ..
-        } in &self.page_data()
-        {
-            for c in table_candidates(lines, h, v) {
+        for PageEvidence { lines, rules, .. } in &self.page_data() {
+            for c in table_candidates(lines, rules) {
                 out.push((c.feat, c.geo_ok));
             }
         }
@@ -2474,7 +2927,8 @@ impl Document {
     /// Diagnostic: per page, the clustered horizontal-rule y's and vertical-rule x's (the drawn grid).
     pub fn rule_dump(&self) -> Vec<(Vec<f64>, Vec<f64>)> {
         let mut out = Vec::new();
-        for PageEvidence { rules: (h, v), .. } in &self.page_data() {
+        for PageEvidence { rules, .. } in &self.page_data() {
+            let (h, v) = (&rules.h, &rules.v);
             out.push((
                 cluster_coords(h.iter().map(|r| r.0).collect(), 3.0),
                 cluster_coords(v.iter().map(|r| r.0).collect(), 3.0),
@@ -2487,12 +2941,8 @@ impl Document {
     /// columns from the TEXT's whitespace gutters give the logical column count vs the raw rule count?
     pub fn gutter_vs_rule(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
-        for PageEvidence {
-            lines,
-            rules: (h, v),
-            ..
-        } in &self.page_data()
-        {
+        for PageEvidence { lines, rules, .. } in &self.page_data() {
+            let (h, v) = (&rules.h, &rules.v);
             let hys = cluster_coords(h.iter().map(|r| r.0).collect(), 3.0);
             let vxs = cluster_coords(v.iter().map(|r| r.0).collect(), 3.0);
             if hys.len() < 2 {
@@ -2519,21 +2969,17 @@ impl Document {
     /// a page with no candidate emits one all-zero row carrying just the rule counts (ruled vs borderless).
     pub fn table_debug(&self) -> Vec<TableDebugRow> {
         let mut out = Vec::new();
-        for PageEvidence {
-            lines,
-            rules: (h, v),
-            ..
-        } in &self.page_data()
-        {
+        for PageEvidence { lines, rules, .. } in &self.page_data() {
+            let (h, v) = (&rules.h, &rules.v);
             let nh = cluster_coords(h.iter().map(|r| r.0).collect(), 3.0).len();
             let nv = cluster_coords(v.iter().map(|r| r.0).collect(), 3.0).len();
-            let cands = table_candidates(lines, h, v);
+            let cands = table_candidates(lines, rules);
             if cands.is_empty() {
                 out.push((0, 0, 0, 0, 0, false, false, nh, nv));
                 continue;
             }
             for c in cands {
-                let st = region_stats(lines, &c.rowys, &c.colxs, nv >= 2);
+                let st = region_stats(lines, &c.rowys, &c.colxs, (c.feat >> 15) & 1 == 1);
                 out.push((
                     st.nr,
                     st.nc,
@@ -4645,6 +5091,138 @@ mod drawn_grid_regressions {
         assert!(md.contains("<td>C0</td><td>D0</td>"), "{md}");
         assert!(!md.contains("<td>Outside"), "{md}");
     }
+    fn filled_row(stream: &mut String, y: i32, edges: &[i32]) {
+        for w in edges.windows(2) {
+            stream.push_str(&format!(" {} {y} {} 25 re f ", w[0], w[1] - w[0]));
+        }
+    }
+    #[test]
+    fn occupied_cell_rows_preserve_source_incidence_and_match_ruled_topology() {
+        let mut a = String::from("0 0 612 792 re f");
+        // Two independently painted three-cell rows, a true two-region
+        // spanning header and a full-width decorative area above.
+        filled_row(&mut a, 300, &[30, 80, 130, 180]);
+        filled_row(&mut a, 325, &[30, 80, 130, 180]);
+        filled_row(&mut a, 350, &[30, 130, 180]);
+        filled_row(&mut a, 400, &[30, 180]);
+        text(&mut a, 35, 410, "Decorative");
+        text(&mut a, 35, 360, "Merged");
+        text(&mut a, 135, 360, "Right");
+        for (r, y) in [335, 310].iter().copied().enumerate() {
+            for (c, x) in [35, 85, 135].iter().copied().enumerate() {
+                text(&mut a, x, y, &format!("R{r}C{c}"));
+            }
+        }
+        let d = Document::parse(&pdf(&a)).unwrap();
+        let data = d.page_data();
+        let rules = &data[0].rules;
+        assert!(rules.h.is_empty() && rules.v.is_empty()); // no fictitious physical separators
+        let cands = table_candidates(&data[0].lines, rules);
+        let c = cands
+            .iter()
+            .find(|c| {
+                c.topology
+                    .as_ref()
+                    .is_some_and(|t| matches!(t.basis, GridBasis::Occupied { .. }))
+            })
+            .unwrap();
+        let t = c.topology.as_ref().unwrap();
+        assert_eq!((c.rowys.len() - 1, c.colxs.len() - 1), (3, 3));
+        assert_eq!(t.owner, vec![0, 0, 2, 3, 4, 5, 6, 7, 8]);
+        let GridBasis::Occupied { source_rects } = &t.basis else {
+            panic!()
+        };
+        assert_eq!(source_rects.iter().flatten().count(), 8);
+        assert!(source_rects[1].is_empty());
+        assert_eq!(t.spans[0], (1, 2));
+        let md = d.markdown();
+        assert!(
+            md.contains("<td colspan=\"2\">Merged</td><td>Right</td>"),
+            "{md}"
+        );
+        assert_eq!(md.matches("Decorative").count(), 1);
+        assert!(!md.contains("<td>Decorative"), "{md}");
+        // Equivalent actual ruled grid exposes the same table cells.
+        let mut b=String::from("30 300 m 180 300 l S 30 325 m 180 325 l S 30 350 m 180 350 l S 30 375 m 180 375 l S 30 300 m 30 375 l S 80 300 m 80 350 l S 130 300 m 130 375 l S 180 300 m 180 375 l S");
+        text(&mut b, 35, 360, "Merged");
+        text(&mut b, 135, 360, "Right");
+        for (r, y) in [335, 310].iter().copied().enumerate() {
+            for (c, x) in [35, 85, 135].iter().copied().enumerate() {
+                text(&mut b, x, y, &format!("R{r}C{c}"));
+            }
+        }
+        let md2 = Document::parse(&pdf(&b)).unwrap().markdown();
+        let table = |m: &str| {
+            m.split("<table>")
+                .nth(1)
+                .unwrap()
+                .split("</table>")
+                .next()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(table(&md), table(&md2));
+    }
+    #[test]
+    fn alternating_occupied_rows_join_only_with_aligned_intervening_text() {
+        let mut a = String::new();
+        filled_row(&mut a, 300, &[30, 80, 130, 180]);
+        filled_row(&mut a, 350, &[30, 80, 130, 180]);
+        filled_row(&mut a, 500, &[30, 80, 130, 180]);
+        filled_row(&mut a, 525, &[30, 80, 130, 180]);
+        for (r, y) in [535, 510, 360, 335, 310].iter().copied().enumerate() {
+            for (c, x) in [35, 85, 135].iter().copied().enumerate() {
+                text(&mut a, x, y, &format!("R{r}C{c}"));
+            }
+        }
+        let d = Document::parse(&pdf(&a)).unwrap();
+        let p = d.page_data();
+        let c = occupied_candidates(
+            &p[0].lines,
+            &p[0].rules.h,
+            p[0].rules.fills.as_ref().unwrap(),
+        );
+        assert_eq!(c.len(), 2);
+        let lower = c.iter().find(|c| c.ybot < 400.).unwrap();
+        assert_eq!((lower.rowys.len() - 1, lower.colxs.len() - 1), (3, 3));
+        let t = lower.topology.as_ref().unwrap();
+        let GridBasis::Occupied { source_rects } = &t.basis else {
+            panic!()
+        };
+        assert!(source_rects[3..6].iter().all(Vec::is_empty)); // inferred plain row, no paint
+        let md = d.markdown();
+        assert_eq!(md.matches("<table>").count(), 2, "{md}");
+        for r in 0..5 {
+            for c in 0..3 {
+                assert_eq!(md.matches(&format!("R{r}C{c}")).count(), 1)
+            }
+        }
+    }
+    #[test]
+    fn actual_pdf_open_lattice_uses_supported_endpoints_without_fake_spans() {
+        let mut a = String::from(
+            "30 325 m 180 325 l S 30 350 m 180 350 l S 80 300 m 80 375 l S 130 300 m 130 375 l S",
+        );
+        for (r, y) in [360, 335, 310].iter().copied().enumerate() {
+            for (c, x) in [35, 85, 135].iter().copied().enumerate() {
+                text(&mut a, x, y, &format!("R{r}C{c}"));
+            }
+        }
+        let md = Document::parse(&pdf(&a)).unwrap().markdown();
+        assert_eq!(md.matches("<table>").count(), 1, "{md}");
+        assert_eq!(md.matches("<td>").count(), 9, "{md}");
+        assert!(!md.contains("span="), "{md}");
+        for r in 0..3 {
+            for c in 0..3 {
+                assert_eq!(md.matches(&format!("R{r}C{c}")).count(), 1)
+            }
+        }
+        // A single decorative extension has no second independent endpoint.
+        assert_eq!(
+            outer_axes(vec![30., 80., 130.], &[(10., 0., 130.), (20., 30., 130.)]),
+            vec![30., 80., 130.]
+        );
+    }
     #[test]
     fn actual_pdf_partial_divider_proves_span_but_overflow_does_not() {
         let mut a = String::new();
@@ -4713,6 +5291,22 @@ mod paint_rule_regressions {
         let (h,v)=extract_rules(b"10 10 80 20 re f 12 12 76 16 re f* 10 10 80 0.5 re 90 10 0.5 20 re f* 10 30 80 20 re B");
         assert_eq!(h, vec![(10.25, 10., 90.), (30., 10., 90.), (50., 10., 90.)]);
         assert_eq!(v, vec![(90.25, 10., 30.), (90., 30., 50.), (10., 30., 50.)]);
+    }
+    #[test]
+    fn bevel_stripe_reads_actual_centerline_not_bounding_outline() {
+        let (h, v) = extract_rules(
+            b"10 10 m 100 10 l 99 11 l 11 11 l h f 20 10 m 20 90 l 21 89 l 21 11 l h f",
+        );
+        assert_eq!(h, vec![(10.5, 10.5, 99.5)]);
+        assert_eq!(v, vec![(20.5, 10.5, 89.5)]);
+        let (h, v) =
+            extract_rules(b"10 10 m 100 10 l 90 11 l 20 11 l h f 0 0 m 100 0 l 40 1 l h f");
+        assert!(h.is_empty() && v.is_empty());
+        let (h, v) = extract_rules(
+            b"10 10 80 0.5 re h f 10 20 m 100 20 l 100 21 l 10 21 l 9 21 9 20 10 20 c f",
+        );
+        assert_eq!(h, vec![(10.25, 10., 90.)]);
+        assert!(v.is_empty());
     }
     #[test]
     fn implicit_fill_close_and_nonrectangular_path() {
@@ -4791,10 +5385,10 @@ mod preparation_tests {
             combined.iter().map(|l| &l.text).collect::<Vec<_>>()
         );
         assert_eq!(
-            rules.rules.0,
+            rules.rules.h,
             vec![(20., 10., 30.), (30., 10., 30.), (22., 11., 19.)]
         );
-        assert_eq!(rules.rules.1, vec![(30., 20., 30.), (10., 20., 30.)]);
+        assert_eq!(rules.rules.v, vec![(30., 20., 30.), (10., 20., 30.)]);
     }
     #[test]
     fn direct_page_stream_borrows_and_indirect_arrays_keep_separators() {
