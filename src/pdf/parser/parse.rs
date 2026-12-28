@@ -468,7 +468,12 @@ fn extract_rules(content: &[u8]) -> PageRules {
                         segs.push((cur, start));
                         cur = start;
                     }
-                    "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
+                    // PDF n ends the current path without painting (including clipping paths).
+                    "n" => segs.clear(),
+                    "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" => {
+                        if matches!(op.as_str(), "s" | "b" | "b*") {
+                            segs.push((cur, start));
+                        }
                         for ((x0, y0), (x1, y1)) in segs.drain(..) {
                             if (y0 - y1).abs() < 1.0 && (x0 - x1).abs() > 3.0 {
                                 h.push((y0, x0.min(x1), x0.max(x1)));
@@ -717,6 +722,7 @@ struct Cand {
     colxs: Vec<f64>,
     feat: u64,
     geo_ok: bool,
+    topology: Option<GridTopology>,
 }
 
 /// The widest a table region may be, in points: the largest PDF user-space extent.
@@ -754,6 +760,7 @@ fn add_cand(out: &mut Vec<Cand>, lines: &[Line], rowys: Vec<f64>, colxs: Vec<f64
         rowys,
         colxs,
         geo_ok,
+        topology: None,
     });
 }
 
@@ -777,9 +784,11 @@ fn table_candidates(lines: &[Line], h: &[(f64, f64, f64)], v: &[(f64, f64, f64)]
     // Tables with no drawn rules (or on a page whose rules bound only one of several tables): runs of
     // consecutive lines that each break into two or more cells. A block that a ruled grid already covers
     // is left to it.
-    let covered: Vec<(f64, f64)> = out.iter().map(|c| (c.ybot, c.ytop)).collect();
     for c in block_candidates(lines) {
-        if !covered.iter().any(|&(lo, hi)| c.ytop >= lo && c.ybot <= hi) {
+        if !out
+            .iter()
+            .any(|o| overlaps_grid(o, &c) && (o.topology.is_some() || contains_grid(o, &c)))
+        {
             out.push(c);
         }
     }
@@ -975,6 +984,7 @@ fn word_table_candidates(lines: &[Line]) -> Vec<Cand> {
             rowys,
             colxs,
             geo_ok: true,
+            topology: None,
         });
     }
     // A single line of many short cells (the money columns of a printed form read as one line) is a row of
@@ -999,6 +1009,7 @@ fn word_table_candidates(lines: &[Line]) -> Vec<Cand> {
             rowys,
             colxs,
             geo_ok: true,
+            topology: None,
         });
     }
     out
@@ -1107,7 +1118,11 @@ fn block_candidates(lines: &[Line]) -> Vec<Cand> {
     out
 }
 
-fn ruled_candidates(lines: &[Line], h: &[(f64, f64, f64)], v: &[(f64, f64, f64)]) -> Vec<Cand> {
+fn legacy_ruled_candidates(
+    lines: &[Line],
+    h: &[(f64, f64, f64)],
+    v: &[(f64, f64, f64)],
+) -> Vec<Cand> {
     let mut out = Vec::new();
     let hys = cluster_coords(h.iter().map(|r| r.0).collect(), 3.0);
     if hys.len() < 2 {
@@ -1154,6 +1169,209 @@ fn ruled_candidates(lines: &[Line], h: &[(f64, f64, f64)], v: &[(f64, f64, f64)]
         row_boundaries(&region)
     };
     add_cand(&mut out, lines, rowys, colxs, ruled);
+    out
+}
+
+// Drawn separators define local connected lattices, not page-wide y bands.
+// The union-find is confined to page-local immutable rule/cell identities.
+struct RuleSets(Vec<usize>);
+impl RuleSets {
+    fn new(n: usize) -> Self {
+        Self((0..n).collect())
+    }
+    fn find(&mut self, mut x: usize) -> usize {
+        while self.0[x] != x {
+            let a = self.0[x];
+            self.0[x] = self.0[a];
+            x = self.0[x];
+        }
+        x
+    }
+    fn join(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.find(a), self.find(b));
+        if a != b {
+            self.0[a.max(b)] = a.min(b);
+        }
+    }
+}
+type Rule = (f64, f64, f64);
+const JOIN_RULE_TOL: f64 = 2.0;
+const MAX_RULES: usize = 8192;
+const MAX_RULE_PAIR_CHECKS: usize = 262_144;
+fn valid_rule(r: &Rule) -> bool {
+    r.0.is_finite()
+        && r.1.is_finite()
+        && r.2.is_finite()
+        && r.2 > r.1
+        && r.2 - r.1 <= MAX_TABLE_SPAN
+}
+fn overlaps_grid(a: &Cand, b: &Cand) -> bool {
+    a.ybot < b.ytop
+        && a.ytop > b.ybot
+        && a.colxs[0] < *b.colxs.last().unwrap()
+        && *a.colxs.last().unwrap() > b.colxs[0]
+}
+fn contains_grid(a: &Cand, b: &Cand) -> bool {
+    b.ybot >= a.ybot - 2.
+        && b.ytop <= a.ytop + 2.
+        && b.colxs[0] >= a.colxs[0] - 2.
+        && *b.colxs.last().unwrap() <= *a.colxs.last().unwrap() + 2.
+}
+
+// Union the observed collinear subintervals. A full separator is coverage
+// across the whole band; a missing separator has no interior coverage; any
+// partial or ambiguous separator cannot authorize a merge.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Separator {
+    Full,
+    Missing,
+    Partial,
+}
+fn separator(rules: &[Rule], axis: f64, lo: f64, hi: f64) -> Separator {
+    let tol = JOIN_RULE_TOL;
+    let mut iv: Vec<_> = rules
+        .iter()
+        .filter(|r| (r.0 - axis).abs() <= tol && r.2 > lo + tol && r.1 < hi - tol)
+        .map(|r| (r.1.max(lo), r.2.min(hi)))
+        .collect();
+    if iv.is_empty() {
+        return Separator::Missing;
+    }
+    iv.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut end = lo;
+    for (a, b) in iv {
+        if a > end + tol {
+            return Separator::Partial;
+        }
+        end = end.max(b);
+    }
+    if end >= hi - tol {
+        Separator::Full
+    } else {
+        Separator::Partial
+    }
+}
+struct GridTopology {
+    owner: Vec<usize>,
+    spans: Vec<(usize, usize)>,
+}
+fn drawn_topology(rowys: &[f64], colxs: &[f64], h: &[Rule], v: &[Rule]) -> GridTopology {
+    let (nr, nc) = (rowys.len() - 1, colxs.len() - 1);
+    let mut sets = RuleSets::new(nr * nc);
+    let hsep = |r: usize, c: usize| separator(h, rowys[r], colxs[c], colxs[c + 1]);
+    let vsep = |r: usize, c: usize| separator(v, colxs[c], rowys[r + 1], rowys[r]);
+    for r in 0..nr {
+        for c in 0..nc {
+            if c + 1 < nc && vsep(r, c + 1) == Separator::Missing {
+                sets.join(r * nc + c, r * nc + c + 1)
+            }
+            if r + 1 < nr && hsep(r + 1, c) == Separator::Missing {
+                sets.join(r * nc + c, (r + 1) * nc + c)
+            }
+        }
+    }
+    let mut groups = vec![Vec::new(); nr * nc];
+    for k in 0..nr * nc {
+        groups[sets.find(k)].push(k)
+    }
+    let mut owner: Vec<_> = (0..nr * nc).collect();
+    let mut spans = vec![(1, 1); nr * nc];
+    for g in groups.iter().filter(|g| g.len() > 1) {
+        let (r0, r1) = (
+            g.iter().map(|k| k / nc).min().unwrap(),
+            g.iter().map(|k| k / nc).max().unwrap(),
+        );
+        let (c0, c1) = (
+            g.iter().map(|k| k % nc).min().unwrap(),
+            g.iter().map(|k| k % nc).max().unwrap(),
+        );
+        let rectangle = (r1 - r0 + 1) * (c1 - c0 + 1) == g.len();
+        // All enclosing edges must actually be visible; an ambiguous
+        // non-rectangular component or partially drawn edge stays unmerged.
+        let perimeter = (c0..=c1)
+            .all(|c| hsep(r0, c) == Separator::Full && hsep(r1 + 1, c) == Separator::Full)
+            && (r0..=r1)
+                .all(|r| vsep(r, c0) == Separator::Full && vsep(r, c1 + 1) == Separator::Full);
+        let interior = (r0..=r1).all(|r| (c0 + 1..=c1).all(|c| vsep(r, c) == Separator::Missing))
+            && (r0 + 1..=r1).all(|r| (c0..=c1).all(|c| hsep(r, c) == Separator::Missing));
+        if rectangle && perimeter && interior {
+            let k = r0 * nc + c0;
+            spans[k] = (r1 - r0 + 1, c1 - c0 + 1);
+            for &j in g {
+                owner[j] = k
+            }
+        }
+    }
+    GridTopology { owner, spans }
+}
+fn ruled_candidates(lines: &[Line], h: &[Rule], v: &[Rule]) -> Vec<Cand> {
+    let mut out = Vec::new();
+    if h.len().saturating_add(v.len()) > MAX_RULES {
+        return out;
+    }
+    let h: Vec<_> = h.iter().copied().filter(valid_rule).collect();
+    let mut v: Vec<_> = v.iter().copied().filter(valid_rule).collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut dsu = RuleSets::new(h.len() + v.len());
+    let mut active = vec![false; h.len() + v.len()];
+    let mut pairs = 0usize;
+    for (i, &(y, x0, x1)) in h.iter().enumerate() {
+        let lo = v.partition_point(|r| r.0 < x0 - JOIN_RULE_TOL);
+        let hi = v.partition_point(|r| r.0 <= x1 + JOIN_RULE_TOL);
+        pairs = pairs.saturating_add(hi - lo);
+        if pairs > MAX_RULE_PAIR_CHECKS {
+            return out;
+        }
+        for (j, &(_, y0, y1)) in v[lo..hi].iter().enumerate() {
+            if y >= y0 - JOIN_RULE_TOL && y <= y1 + JOIN_RULE_TOL {
+                let k = h.len() + lo + j;
+                dsu.join(i, k);
+                active[i] = true;
+                active[k] = true;
+            }
+        }
+    }
+    let mut components = vec![(Vec::new(), Vec::new()); active.len()];
+    for (i, &r) in h.iter().enumerate() {
+        if active[i] {
+            components[dsu.find(i)].0.push(r)
+        }
+    }
+    for (j, &r) in v.iter().enumerate() {
+        let k = h.len() + j;
+        if active[k] {
+            components[dsu.find(k)].1.push(r)
+        }
+    }
+    let mut found = false;
+    for (hh, vv) in components {
+        let mut ys = cluster_coords(hh.iter().map(|r| r.0).collect(), 3.);
+        let xs = cluster_coords(vv.iter().map(|r| r.0).collect(), 3.);
+        if ys.len() < 3 || xs.len() < 3 {
+            continue;
+        }
+        found = true;
+        ys.reverse();
+        if ys[0] - ys[ys.len() - 1] > MAX_TABLE_SPAN || xs[xs.len() - 1] - xs[0] > MAX_TABLE_SPAN {
+            continue;
+        }
+        let prior = out.len();
+        add_cand(&mut out, lines, ys, xs, true);
+        if out.len() > prior {
+            let c = out.last_mut().unwrap();
+            c.topology = Some(drawn_topology(&c.rowys, &c.colxs, &hh, &vv));
+        }
+    }
+    // Keep the existing borderless/horizontal-only behavior when no actual
+    // orthogonal lattice exists, not as a fallback that swallows local grids.
+    if !found && v.is_empty() {
+        return legacy_ruled_candidates(lines, &h, &v);
+    }
+    out.sort_by(|a, b| {
+        b.ytop
+            .total_cmp(&a.ytop)
+            .then(a.colxs[0].total_cmp(&b.colxs[0]))
+    });
     out
 }
 
@@ -1272,6 +1490,7 @@ fn emit_grid_table<'a>(
     lines: impl Iterator<Item = &'a Line>,
     rowys: &[f64],
     colxs: &[f64],
+    topology: Option<&GridTopology>,
 ) {
     let (nr, nc) = (rowys.len() - 1, colxs.len() - 1);
     let mut cells = vec![vec![String::new(); nc]; nr];
@@ -1296,6 +1515,44 @@ fn emit_grid_table<'a>(
             cells[r][c].push_str(txt);
             maxx[r][c] = maxx[r][c].max(sex);
         }
+    }
+    if let Some(t) = topology {
+        // Transfer each source cell once, in stable row-major order, to its
+        // proven rectangular owner. Existing text is neither copied nor lost.
+        for k in 0..nr * nc {
+            let j = t.owner[k];
+            if j != k && !cells[k / nc][k % nc].is_empty() {
+                let text = std::mem::take(&mut cells[k / nc][k % nc]);
+                if !cells[j / nc][j % nc].is_empty() {
+                    cells[j / nc][j % nc].push(' ')
+                }
+                cells[j / nc][j % nc].push_str(&text);
+            }
+        }
+        out.push_str("<table>\n");
+        for r in 0..nr {
+            out.push_str("<tr>");
+            for c in 0..nc {
+                let k = r * nc + c;
+                if t.owner[k] != k {
+                    continue;
+                }
+                let (rs, cs) = t.spans[k];
+                out.push_str("<td");
+                if rs > 1 {
+                    out.push_str(&format!(" rowspan=\"{rs}\""))
+                }
+                if cs > 1 {
+                    out.push_str(&format!(" colspan=\"{cs}\""))
+                }
+                out.push('>');
+                html_escape(out, &cells[r][c]);
+                out.push_str("</td>");
+            }
+            out.push_str("</tr>\n");
+        }
+        out.push_str("</table>\n");
+        return;
     }
     out.push_str("<table>\n");
     for r in 0..nr {
@@ -1355,12 +1612,22 @@ fn region_stats(lines: &[Line], rowys: &[f64], colxs: &[f64], ruled: bool) -> Re
     let mut per_row = vec![0usize; nr];
     let mut text_len = 0usize;
     for l in lines {
-        let Some(r) = (0..nr).find(|&r| l.y <= rowys[r] + 2.0 && l.y >= rowys[r + 1] - 2.0) else {
+        if l.text.starts_with('\u{0}') {
+            continue;
+        }
+        let Some(r) = grid_row(rowys, l.y) else {
             continue;
         };
-        text_len += l.text.chars().count();
-        for &(sx, _, _, _) in &l.segs {
-            if let Some(c) = (0..nc).find(|&c| sx >= colxs[c] - 2.0 && sx < colxs[c + 1] + 2.0) {
+        for (i, &(sx, _, off, _)) in l.segs.iter().enumerate() {
+            let end = l.segs.get(i + 1).map_or(l.text.len(), |s| s.2);
+            let Some(t) = l.text.get(off..end) else {
+                continue;
+            };
+            if t.trim().is_empty() {
+                continue;
+            }
+            if let Some(c) = grid_col(colxs, sx) {
+                text_len += t.chars().count();
                 if !seen[r][c] {
                     seen[r][c] = true;
                     per_row[r] += 1;
@@ -1413,6 +1680,7 @@ fn emit_lines(out: &mut String, source: &[Line], cands: &[Cand], body: f64) {
                     groups[ci].iter().map(|&j| lines[j].as_ref()),
                     &c.rowys,
                     &c.colxs,
+                    c.topology.as_ref(),
                 );
                 emitted[ci] = true;
             }
@@ -1679,8 +1947,8 @@ impl Document {
             // Word tables without rules: they replace a smaller table that stops at the first wrapped
             // line of a cell, and are left out where a table that does not lie within them was accepted.
             for c in word_table_candidates(lines) {
-                let overlaps = |o: &Cand| c.ybot < o.ytop && c.ytop > o.ybot;
-                let inside = |o: &Cand| o.ybot >= c.ybot - 2.0 && o.ytop <= c.ytop + 2.0;
+                let overlaps = |o: &Cand| overlaps_grid(&c, o);
+                let inside = |o: &Cand| o.topology.is_none() && contains_grid(&c, o);
                 if cands.iter().all(|o| !overlaps(o) || inside(o)) {
                     cands.retain(|o| !overlaps(o));
                     cands.push(c);
@@ -3307,6 +3575,7 @@ mod review_tests {
             colxs: vec![0.0, 25.0, 50.0],
             feat: 0,
             geo_ok: true,
+            topology: None,
         }];
         let mut out = String::new();
         emit_lines(&mut out, &lines, &cands, 10.0);
@@ -3346,6 +3615,7 @@ mod table_fragment_ownership_tests {
             colxs: vec![left, (left + right) / 2., right],
             feat: 0,
             geo_ok: true,
+            topology: None,
         }
     }
     #[test]
@@ -3479,5 +3749,140 @@ mod table_fragment_ownership_tests {
             "{out}"
         );
         assert!(out.contains("<td>x</td><td>y</td>"), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod drawn_grid_regressions {
+    use super::*;
+
+    fn pdf(stream: &str) -> Vec<u8> {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_owned(),
+            format!("<< /Length {} >> stream\n{}\nendstream", stream.len(), stream),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        ];
+        let mut bytes = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(bytes.len());
+            bytes
+                .extend_from_slice(format!("{} 0 obj\n{}\nendobj\n", index + 1, object).as_bytes());
+        }
+        let xref = bytes.len();
+        bytes.extend_from_slice(b"xref\n0 6\n0000000000 65535 f \n");
+        for offset in offsets {
+            bytes.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        bytes.extend_from_slice(
+            format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+        );
+        bytes
+    }
+    fn text(stream: &mut String, x: i32, y: i32, t: &str) {
+        stream.push_str(&format!(" BT /F1 10 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET "));
+    }
+    fn grid(stream: &mut String, x: i32, y: i32, header_merge: bool) {
+        for dy in [0, 25, 50] {
+            stream.push_str(&format!(" {x} {} m {} {} l S ", y + dy, x + 100, y + dy));
+        }
+        for dx in [0, 50, 100] {
+            let y1 = if header_merge && dx == 50 {
+                y + 25
+            } else {
+                y + 50
+            };
+            stream.push_str(&format!(" {} {y} m {} {y1} l S ", x + dx, x + dx));
+        }
+    }
+    #[test]
+    fn actual_pdf_distinct_drawn_lattices_and_same_y_prose() {
+        let mut stream = String::from(" 0 0 612 792 re W n ");
+        grid(&mut stream, 30, 300, false);
+        grid(&mut stream, 210, 300, false);
+        for (i, y) in [335, 310].iter().copied().enumerate() {
+            for (x, p) in [
+                (35, "A"),
+                (85, "B"),
+                (215, "C"),
+                (265, "D"),
+                (400, "Outside"),
+            ] {
+                text(&mut stream, x, y, &format!("{p}{i}"));
+            }
+        }
+        let (h, v) = extract_rules(stream.as_bytes());
+        assert_eq!((h.len(), v.len()), (6, 6));
+        let doc = Document::parse(&pdf(&stream)).unwrap();
+        let md = doc.markdown();
+        assert_eq!(md.matches("<table>").count(), 2, "{md}");
+        for t in [
+            "A0", "A1", "B0", "B1", "C0", "C1", "D0", "D1", "Outside0", "Outside1",
+        ] {
+            assert_eq!(md.matches(t).count(), 1, "{md}");
+        }
+        assert!(md.contains("<td>A0</td><td>B0</td>"), "{md}");
+        assert!(md.contains("<td>C0</td><td>D0</td>"), "{md}");
+        assert!(!md.contains("<td>Outside"), "{md}");
+    }
+    #[test]
+    fn actual_pdf_partial_divider_proves_span_but_overflow_does_not() {
+        let mut a = String::new();
+        grid(&mut a, 30, 300, true);
+        text(&mut a, 35, 335, "Short title");
+        text(&mut a, 35, 310, "left");
+        text(&mut a, 85, 310, "right");
+        let md = Document::parse(&pdf(&a)).unwrap().markdown();
+        assert!(md.contains("<td colspan=\"2\">Short title</td>"), "{md}");
+        let mut b = String::new();
+        grid(&mut b, 30, 300, false);
+        text(&mut b, 35, 335, "very long overflowing title");
+        text(&mut b, 35, 310, "left");
+        text(&mut b, 85, 310, "right");
+        let md = Document::parse(&pdf(&b)).unwrap().markdown();
+        assert!(!md.contains("colspan"), "{md}");
+        assert!(
+            md.contains("<td>very long overflowing title</td><td></td>"),
+            "{md}"
+        );
+    }
+    #[test]
+    fn actual_pdf_horizontal_partial_separator_proves_rowspan() {
+        let mut a=String::from("30 300 m 130 300 l S 80 325 m 130 325 l S 30 350 m 130 350 l S 30 300 m 30 350 l S 80 300 m 80 350 l S 130 300 m 130 350 l S");
+        text(&mut a, 35, 335, "Vertical");
+        text(&mut a, 85, 335, "top");
+        text(&mut a, 85, 310, "bottom");
+        let md = Document::parse(&pdf(&a)).unwrap().markdown();
+        assert!(
+            md.contains("<td rowspan=\"2\">Vertical</td><td>top</td>"),
+            "{md}"
+        );
+        assert!(md.contains("<tr><td>bottom</td></tr>"), "{md}");
+    }
+    #[test]
+    fn nonrectangular_or_partly_drawn_components_cannot_authorize_merges() {
+        let rows = [50., 25., 0.];
+        let cols = [0., 50., 100.];
+        let h = [(0., 0., 100.), (50., 0., 100.), (25., 50., 100.)];
+        let v = [(0., 0., 50.), (100., 0., 50.), (50., 0., 25.)];
+        let t = drawn_topology(&rows, &cols, &h, &v);
+        assert_eq!(t.owner, vec![0, 1, 2, 3]); // missing top vertical + left horizontal = L.
+        let h = [(0., 0., 100.), (50., 0., 100.), (25., 0., 100.)];
+        let v = [
+            (0., 0., 50.),
+            (100., 0., 50.),
+            (50., 0., 25.),
+            (50., 30., 40.),
+        ];
+        let t = drawn_topology(&rows, &cols, &h, &v);
+        assert_eq!(t.owner, vec![0, 1, 2, 3]); // partial observed top divider.
+    }
+    #[test]
+    fn clipping_paths_are_not_painted_and_close_paint_is() {
+        let (h, v) = extract_rules(b"0 0 200 200 re W n 0 0 m 50 0 l 50 50 l s");
+        assert_eq!(h, vec![(0., 0., 50.)]);
+        assert_eq!(v, vec![(50., 0., 50.)]);
     }
 }
