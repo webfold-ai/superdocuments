@@ -32,6 +32,7 @@ pub mod ascii_filters;
 mod decode;
 pub mod inflate;
 mod parse;
+pub(crate) use parse::NativeRaster;
 pub use parse::{
     NativePagePaintError, NativePagePaintEvidence, NativeTextPlacement, NativeTextRun,
     NativeTextRunError, PageGeometry,

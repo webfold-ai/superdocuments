@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 pub mod acroform;
 pub mod geometry;
 pub mod images;
+pub mod native_ocr;
 pub mod page_profile;
 pub mod page_walker;
 pub mod parser;

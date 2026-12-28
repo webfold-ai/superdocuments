@@ -1,5 +1,5 @@
 [workspace]
-members = ["sheetfold", "superdocuments_bindings"]
+members = ["sheetfold", "superdocuments_bindings", "crates/native-ocr", "crates/superdocuments-native-mount"]
 # sheetfold/fuzz is a cargo-fuzz crate built on its own.
 # The bench harness crates under benches/ are their own workspaces with their own
 # lockfiles (they pin the superdocuments revision they measure, so they must not
@@ -36,7 +36,7 @@ serve = ["dep:axum", "dep:tokio", "dep:reqwest", "dep:url"]
 quick-xml = "0.42"
 encoding_rs = "0.8"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-wirefold = { version = "0.2.1", git = "https://github.com/webfold-ai/wirefold", tag = "v0.2.1", default-features = false, features = ["syntax"] }
+wirefold = { version = "0.2.1", git = "https://github.com/webfold-ai/wirefold", rev = "6046162fa7adb39a9011d16229ffbdd566da119a", default-features = false, features = ["syntax"] }
 # The O(1) borrowed-key table (`apeiron::freq::Table`, zero-allocation `get_at(&str)`) used for the EPUB
 # manifest index and the XLSX/XLSB path and relationship caches in `sheetfold/`.
 apeiron = { version = "0.2.0", git = "https://github.com/webfold-ai/apeiron", tag = "v0.2.0" }

@@ -1,0 +1,11 @@
+[package]
+name = "ocr-pretrained-admission"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "6bc3c7674ef35407123fcbf37ee5c890666f1689", default-features = false, features = ["algebra", "crypto"] }
+nous = { git = "https://github.com/webfold-ai/apeiron", rev = "6bc3c7674ef35407123fcbf37ee5c890666f1689", default-features = false, features = ["engine"] }
+wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "6046162fa7adb39a9011d16229ffbdd566da119a", default-features = false, features = ["syntax"] }
+libm = "=0.2.16"

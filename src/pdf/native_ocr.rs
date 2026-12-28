@@ -1,0 +1,383 @@
+//! Opt-in, bounded page detector -> line recognizer -> native document graph.
+//! Neither a detector nor a recognizer is shipped by this boundary.
+use super::{page_profile, parse_pages, parser::NativeRaster};
+use crate::graph::{BBox, DocumentGraph, Page, Region, RegionKind, Source, Span};
+use std::{
+    collections::BTreeSet,
+    io,
+    time::{Duration, Instant},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PixelBox {
+    pub left: u32,
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Budget<'a> {
+    pub scope: &'a str,
+    pub deadline: Instant,
+}
+impl Budget<'_> {
+    pub fn expired(self) -> bool {
+        Instant::now() >= self.deadline
+    }
+}
+
+pub struct Raster<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub channels: u8,
+    pub pixels: &'a [u8],
+}
+pub struct LineRaster<'a> {
+    page: Raster<'a>,
+    rect: PixelBox,
+}
+impl<'a> LineRaster<'a> {
+    pub fn rect(&self) -> PixelBox {
+        self.rect
+    }
+    pub fn channels(&self) -> u8 {
+        self.page.channels
+    }
+    /// Borrow each row without allocating or copying the page.
+    pub fn rows(&self) -> impl Iterator<Item = &'a [u8]> + 'a {
+        let stride = self.page.width as usize * self.page.channels as usize;
+        let left = self.rect.left as usize * self.page.channels as usize;
+        let right = self.rect.right as usize * self.page.channels as usize;
+        let pixels = self.page.pixels;
+        (self.rect.top as usize..self.rect.bottom as usize)
+            .map(move |y| &pixels[y * stride + left..y * stride + right])
+    }
+}
+/// A stage refused input or could not produce bounded output. No raw model/document payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StageRefusal;
+pub trait Detector {
+    /// Identifies the exact configured model/revision; caller must verify its identity.
+    fn identity(&self) -> &str;
+    /// Return ordered, nonempty line boxes; empty output is an explicit refusal, not proof of blankness.
+    fn detect(
+        &mut self,
+        raster: Raster<'_>,
+        max_lines: usize,
+        budget: Budget<'_>,
+    ) -> Result<Vec<PixelBox>, StageRefusal>;
+}
+pub trait Recognizer {
+    fn identity(&self) -> &str;
+    fn recognize(
+        &mut self,
+        line: LineRaster<'_>,
+        max_bytes: usize,
+        budget: Budget<'_>,
+    ) -> Result<String, StageRefusal>;
+}
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub pages: usize,
+    pub pixels_per_page: usize,
+    pub lines_per_page: usize,
+    pub crop_pixels_per_page: usize,
+    pub output_bytes: usize,
+    pub timeout: Duration,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            pages: 128,
+            pixels_per_page: 16_000_000,
+            lines_per_page: 1024,
+            crop_pixels_per_page: 32_000_000,
+            output_bytes: 4 << 20,
+            timeout: Duration::from_secs(30),
+        }
+    }
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum Status {
+    BornDigital,
+    Recognized,
+    Refused(&'static str),
+}
+#[derive(Debug, PartialEq)]
+pub struct LineEvidence {
+    pub page: u32,
+    pub region: u32,
+    pub source_sha256: String,
+    pub raster_sha256: String,
+    pub image_object: u32,
+    pub image_generation: u16,
+    pub width: u32,
+    pub height: u32,
+    pub channels: u8,
+    pub rect: PixelBox,
+    pub page_bbox: BBox,
+    pub detector: String,
+    pub recognizer: String,
+    pub scope: String,
+}
+pub struct Output {
+    pub graph: DocumentGraph,
+    pub pages: Vec<Status>,
+    /// Native graph public source enum remains compatible. This paired evidence is authoritative;
+    /// persist it with graph and status, not just the Markdown projection.
+    pub evidence: Vec<LineEvidence>,
+}
+fn hex_sha(data: &[u8]) -> String {
+    apeiron::crypto::sha256::sha256(data)
+        .iter()
+        .map(|v| format!("{v:02x}"))
+        .collect()
+}
+fn valid_id(x: &str) -> bool {
+    !x.is_empty() && x.len() <= 256 && !x.chars().any(char::is_control)
+}
+fn raster(r: &NativeRaster) -> Raster<'_> {
+    Raster {
+        width: r.width,
+        height: r.height,
+        channels: r.channels,
+        pixels: &r.pixels,
+    }
+}
+
+/// The caller supplies an already authorized scope and trusted, resource-bounded model adapters.
+/// Deadline is cooperative: an arbitrary callback cannot be forcibly interrupted by this library.
+/// The graph never claims OCR success for an unsupported or partially recognized page.
+pub fn extract_pdf_graph(
+    bytes: &[u8],
+    scope: &str,
+    limits: Limits,
+    mut detector: Option<&mut dyn Detector>,
+    mut recognizer: Option<&mut dyn Recognizer>,
+) -> io::Result<Output> {
+    if !valid_id(scope)
+        || limits.pages == 0
+        || limits.pages > 2000
+        || limits.pixels_per_page == 0
+        || limits.pixels_per_page > 16_000_000
+        || limits.lines_per_page == 0
+        || limits.lines_per_page > 2048
+        || limits.crop_pixels_per_page > 64_000_000
+        || limits.output_bytes > 16 << 20
+        || limits.timeout.is_zero()
+        || limits.timeout > Duration::from_secs(3600)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "native OCR limits/scope",
+        ));
+    }
+    let budget = Budget {
+        scope,
+        deadline: Instant::now() + limits.timeout,
+    };
+    if bytes.len() > super::MAX_PDF_BYTES || !bytes.starts_with(b"%PDF-") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "PDF size/header",
+        ));
+    }
+    let source_sha256 = hex_sha(bytes);
+    parse_pages(bytes, |doc| {
+        let page_ids = doc.page_numbers();
+        if page_ids.len() > limits.pages {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "page limit"));
+        }
+        let texts = doc.markdown_pages();
+        let geometry = doc.page_geometry();
+        if texts.len() != page_ids.len() || geometry.len() != texts.len() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "page alignment"));
+        }
+        let verdicts = page_profile::verdicts(&geometry, &texts);
+        let mut result = Output {
+            graph: DocumentGraph::new(),
+            pages: Vec::new(),
+            evidence: Vec::new(),
+        };
+        let mut remaining = limits.output_bytes;
+        for (i, ((text, g), v)) in texts.into_iter().zip(geometry).zip(verdicts).enumerate() {
+            let mut page = Page::new(v.page, g.width, g.height);
+            if !text.is_empty() {
+                let mut reg = Region::new(
+                    RegionKind::Unknown,
+                    Source::Native {
+                        model: "superdocuments/pdf".into(),
+                    },
+                    0,
+                );
+                reg.push_text(text);
+                page.push_region(reg);
+            }
+            let status = if v.reason.is_none() {
+                Status::BornDigital
+            } else {
+                let attempt = (|| {
+                    if budget.expired() {
+                        return Err("deadline");
+                    }
+                    let det = detector.as_deref_mut().ok_or("no_detector")?;
+                    let rec = recognizer.as_deref_mut().ok_or("no_recognizer")?;
+                    let det_id = det.identity().to_owned();
+                    let rec_id = rec.identity().to_owned();
+                    if !valid_id(&det_id) || !valid_id(&rec_id) {
+                        return Err("model_identity");
+                    }
+                    let r = doc.native_raster(page_ids[i], limits.pixels_per_page)?;
+                    if budget.expired() {
+                        return Err("deadline");
+                    }
+                    let boxes = det
+                        .detect(raster(&r), limits.lines_per_page, budget)
+                        .map_err(|_| "detector_failed")?;
+                    if budget.expired() {
+                        return Err("deadline");
+                    }
+                    if boxes.is_empty() || boxes.len() > limits.lines_per_page {
+                        return Err("line_count");
+                    }
+                    let mut seen = BTreeSet::new();
+                    let mut crop = 0usize;
+                    for b in &boxes {
+                        if b.left >= b.right
+                            || b.top >= b.bottom
+                            || b.right > r.width
+                            || b.bottom > r.height
+                            || !seen.insert(*b)
+                        {
+                            return Err("invalid_line_box");
+                        }
+                        crop = crop
+                            .checked_add((b.right - b.left) as usize * (b.bottom - b.top) as usize)
+                            .filter(|v| *v <= limits.crop_pixels_per_page)
+                            .ok_or("crop_limit")?;
+                    }
+                    let digest = hex_sha(&r.pixels);
+                    let mut local = Vec::new();
+                    let mut evidence = Vec::new();
+                    let mut available = remaining;
+                    for b in boxes {
+                        if budget.expired() {
+                            return Err("deadline");
+                        }
+                        let text = rec
+                            .recognize(
+                                LineRaster {
+                                    page: raster(&r),
+                                    rect: b,
+                                },
+                                available,
+                                budget,
+                            )
+                            .map_err(|_| "recognizer_failed")?;
+                        if budget.expired() {
+                            return Err("deadline");
+                        }
+                        if text.trim().is_empty() || text.contains(['\r', '\n']) {
+                            return Err("invalid_line_text");
+                        }
+                        available = available.checked_sub(text.len()).ok_or("output_limit")?;
+                        let [a, _, _, d, e, f] = r.ctm;
+                        let bbox = BBox {
+                            x: e + a * b.left as f64 / r.width as f64,
+                            y: f + d * (r.height - b.bottom) as f64 / r.height as f64,
+                            width: a * (b.right - b.left) as f64 / r.width as f64,
+                            height: d * (b.bottom - b.top) as f64 / r.height as f64,
+                        };
+                        let order = (page.regions.len() + local.len()) as u32;
+                        let mut reg = Region::new(
+                            RegionKind::Unknown,
+                            Source::External {
+                                description: "native OCR line; see paired provenance".into(),
+                            },
+                            order,
+                        )
+                        .with_bbox(bbox);
+                        reg.spans.push(Span {
+                            text,
+                            bbox: Some(bbox),
+                            cell: None,
+                        });
+                        evidence.push(LineEvidence {
+                            page: v.page,
+                            region: order,
+                            source_sha256: source_sha256.clone(),
+                            raster_sha256: digest.clone(),
+                            image_object: r.object,
+                            image_generation: r.generation,
+                            width: r.width,
+                            height: r.height,
+                            channels: r.channels,
+                            rect: b,
+                            page_bbox: bbox,
+                            detector: det_id.clone(),
+                            recognizer: rec_id.clone(),
+                            scope: scope.into(),
+                        });
+                        local.push(reg);
+                    }
+                    remaining = available;
+                    page.regions.extend(local);
+                    result.evidence.extend(evidence);
+                    Ok(())
+                })();
+                match attempt {
+                    Ok(()) => Status::Recognized,
+                    Err(e) => Status::Refused(e),
+                }
+            };
+            for reg in &page.regions {
+                *result
+                    .graph
+                    .source_counts
+                    .entry(reg.source.label())
+                    .or_insert(0) += 1;
+            }
+            result.graph.push_page(page);
+            result.pages.push(status);
+        }
+        Ok(result)
+    })?
+}
+
+impl Output {
+    /// A single receipt binding the native graph to page dispositions and line evidence.
+    /// The pinned Wirefold universal syntax codec gives callers deterministic binary transport.
+    /// This receipt is evidence, not a signature or tenant authorization proof.
+    pub fn receipt_term(
+        &self,
+    ) -> Result<wirefold::codec::syntax::SyntaxTerm, wirefold::codec::syntax::SyntaxError> {
+        use serde_json::json;
+        use wirefold::codec::syntax::{parse_surface, Surface};
+        let pages: Vec<_> = self
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let (status, reason) = match s {
+                    Status::BornDigital => ("born_digital", None),
+                    Status::Recognized => ("recognized", None),
+                    Status::Refused(reason) => ("refused", Some(*reason)),
+                };
+                json!({"page":i+1,"status":status,"reason":reason})
+            })
+            .collect();
+        let lines:Vec<_>=self.evidence.iter().map(|l|json!({
+            "page":l.page,"region":l.region,"source_sha256":l.source_sha256,"raster_sha256":l.raster_sha256,
+            "image_object":l.image_object,"image_generation":l.image_generation,"width":l.width,"height":l.height,"channels":l.channels,
+            "pixel_rect":[l.rect.left,l.rect.top,l.rect.right,l.rect.bottom],
+            "point_bbox":[l.page_bbox.x,l.page_bbox.y,l.page_bbox.width,l.page_bbox.height],
+            "detector":l.detector,"recognizer":l.recognizer,"scope":l.scope
+        })).collect();
+        let graph = self.graph.to_json();
+        parse_surface(Surface::Json,&json!({
+            "schema":"superdocuments.native-ocr.receipt.v1","graph_sha256":hex_sha(graph.as_bytes()),
+            "pages":pages,"lines":lines
+        }).to_string())
+    }
+}

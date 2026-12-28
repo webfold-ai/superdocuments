@@ -1,0 +1,19 @@
+[package]
+name = "sd-native-ocr-mount"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+superdocuments = { path = "../.." }
+ocr-pretrained-admission = { path = "../native-ocr" }
+serde_json = "1"
+wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "6046162fa7adb39a9011d16229ffbdd566da119a", default-features = false, features = ["syntax"] }
+
+[features]
+default = ["docling"]
+docling = []
+
+[[test]]
+name = "native_ocr_boundary"
+path = "../../tests/native_ocr_boundary.rs"
