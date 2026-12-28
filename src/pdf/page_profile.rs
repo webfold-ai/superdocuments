@@ -119,3 +119,66 @@ pub fn pages_needing_ocr(bytes: &[u8]) -> io::Result<Vec<u32>> {
         .map(|v| v.page)
         .collect())
 }
+
+/// Whether a direct-image-only OCR backend can represent all observed page paint.
+/// No variant asserts that the page contains text or that rendering is ready.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WholePageOcrCapability {
+    /// Observed paint requires whole-page compositing, beyond embedded-image OCR.
+    WholePageCompositorRequired,
+    /// The only observed painting is one direct image; transforms, masks, coverage,
+    /// decoding, and full-page equivalence still require separate qualification.
+    UnverifiedSingleImage,
+    /// No direct paint was observed; not a proof of an empty visible page.
+    NoPaintObserved,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageOcrSourceEvidence {
+    pub verdict: PageOcrVerdict,
+    pub paint: super::parser::NativePagePaintEvidence,
+    pub whole_page_ocr: WholePageOcrCapability,
+}
+
+/// Opt-in source diagnostic from the same native parse and existing page rules.
+/// Do not automatically route vector art to OCR, claim outlines are characters,
+/// or discard source text on baseline geometry. Existing extraction is unchanged.
+pub fn inspect_page_ocr_source(
+    bytes: &[u8],
+    page: usize,
+    max_decoded_bytes: usize,
+    max_tokens: usize,
+) -> io::Result<PageOcrSourceEvidence> {
+    super::parse_pages(bytes, |doc| {
+        let paint = doc
+            .native_page_paint_evidence(page, max_decoded_bytes, max_tokens)
+            .map_err(|e| {
+                io::Error::new(io::ErrorKind::InvalidData, format!("source paint: {e:?}"))
+            })?;
+        let pages = doc.markdown_pages();
+        let geometry = doc.page_geometry();
+        let verdict = page
+            .checked_sub(1)
+            .and_then(|i| verdicts(&geometry, &pages).get(i).cloned())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "page missing"))?;
+        let whole_page_ocr = if !paint.scan_complete
+            || paint.vector_paint_ops > 0
+            || paint.text_show_ops > 0
+            || paint.clip_ops > 0
+            || paint.shading_ops > 0
+            || paint.unresolved_xobject_ops > 0
+            || paint.direct_image_ops > 1
+        {
+            WholePageOcrCapability::WholePageCompositorRequired
+        } else if paint.direct_image_ops == 1 {
+            WholePageOcrCapability::UnverifiedSingleImage
+        } else {
+            WholePageOcrCapability::NoPaintObserved
+        };
+        Ok(PageOcrSourceEvidence {
+            verdict,
+            paint,
+            whole_page_ocr,
+        })
+    })?
+}

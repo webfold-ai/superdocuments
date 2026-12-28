@@ -1697,6 +1697,106 @@ impl Document {
         out
     }
 
+    /// Inspect directly decoded page-content paint operators before any line or image fold.
+    /// This counts observed operators, not visible glyphs, painted pixel area, or text semantics.
+    /// It deliberately does not descend Form XObjects or scan inline image binary data.
+    pub fn native_page_paint_evidence(
+        &self,
+        page: usize,
+        max_decoded_bytes: usize,
+        max_tokens: usize,
+    ) -> Result<NativePagePaintEvidence, NativePagePaintError> {
+        if max_decoded_bytes == 0
+            || max_decoded_bytes > 16 * 1024 * 1024
+            || max_tokens == 0
+            || max_tokens > 4_000_000
+        {
+            return Err(NativePagePaintError::Budget);
+        }
+        let object = page
+            .checked_sub(1)
+            .and_then(|i| self.page_numbers().get(i).copied())
+            .ok_or(NativePagePaintError::Page)?;
+        let Some(Object::Dict(dict)) = self.object(object) else {
+            return Err(NativePagePaintError::Page);
+        };
+        // Unlike the legacy page walker, never silently skip a missing/unsupported content stream.
+        let mut cache = ContentCache::new();
+        cache.budget = max_decoded_bytes;
+        let mut content = Vec::new();
+        if let Some(value) = dict.get(&"Contents".to_string()) {
+            let resolved = self
+                .resolve(value)
+                .ok_or(NativePagePaintError::ContentUnavailable)?;
+            let items = match resolved {
+                Object::Array(items) => items.as_slice(),
+                Object::Stream(..) => std::slice::from_ref(value),
+                _ => return Err(NativePagePaintError::ContentUnavailable),
+            };
+            for item in items {
+                let Object::Ref(n, g) = item else {
+                    return Err(NativePagePaintError::ContentUnavailable);
+                };
+                let part = cache
+                    .stream(self, *n, *g)
+                    .ok_or(NativePagePaintError::ContentUnavailable)?;
+                if part.len() > max_decoded_bytes.saturating_sub(content.len()) {
+                    return Err(NativePagePaintError::Budget);
+                }
+                content.extend_from_slice(&part);
+            }
+        }
+        let images = self.image_names(dict);
+        let mut evidence = NativePagePaintEvidence {
+            page_object: object,
+            decoded_content_bytes: content.len(),
+            ..NativePagePaintEvidence::default()
+        };
+        let mut lex = Lex::new(&content);
+        let mut last_name = None;
+        while let Some(tok) = lex.next() {
+            evidence.tokens += 1;
+            if evidence.tokens > max_tokens {
+                return Err(NativePagePaintError::Budget);
+            }
+            match tok {
+                Tok::Name(name) => last_name = Some(name),
+                Tok::Kw(op) => {
+                    match op.as_str() {
+                        "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" => {
+                            evidence.vector_paint_ops += 1
+                        }
+                        "c" | "v" | "y" => evidence.curve_ops += 1,
+                        "Tj" | "TJ" | "'" | "\"" => evidence.text_show_ops += 1,
+                        "W" | "W*" => evidence.clip_ops += 1,
+                        "sh" => evidence.shading_ops += 1,
+                        "Do" => {
+                            if last_name
+                                .as_ref()
+                                .is_some_and(|name| images.get(name).is_some())
+                            {
+                                evidence.direct_image_ops += 1;
+                            } else {
+                                evidence.unresolved_xobject_ops += 1;
+                            }
+                        }
+                        "BI" => {
+                            evidence.inline_image_encountered = true;
+                            evidence.scan_complete = false;
+                            break;
+                        }
+                        _ => {}
+                    }
+                    last_name = None;
+                }
+                _ => {
+                    last_name = None;
+                }
+            }
+        }
+        Ok(evidence)
+    }
+
     /// Diagnostic: per page, the clustered horizontal-rule y's and vertical-rule x's (the drawn grid).
     pub fn rule_dump(&self) -> Vec<(Vec<f64>, Vec<f64>)> {
         let mut out = Vec::new();
@@ -1929,6 +2029,48 @@ struct Line {
     bold: bool,
     y: f64,
     segs: Vec<(f64, f64, usize, bool)>,
+}
+
+/// Direct PDF page-content observations. Even a complete token scan is not
+/// proof of visible pixels, glyph ink bounds, or complete native extraction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NativePagePaintEvidence {
+    pub page_object: u32,
+    pub decoded_content_bytes: usize,
+    pub tokens: usize,
+    pub vector_paint_ops: usize,
+    pub curve_ops: usize,
+    pub text_show_ops: usize,
+    pub clip_ops: usize,
+    pub shading_ops: usize,
+    pub direct_image_ops: usize,
+    pub unresolved_xobject_ops: usize,
+    pub inline_image_encountered: bool,
+    pub scan_complete: bool,
+}
+impl Default for NativePagePaintEvidence {
+    fn default() -> Self {
+        Self {
+            page_object: 0,
+            decoded_content_bytes: 0,
+            tokens: 0,
+            vector_paint_ops: 0,
+            curve_ops: 0,
+            text_show_ops: 0,
+            clip_ops: 0,
+            shading_ops: 0,
+            direct_image_ops: 0,
+            unresolved_xobject_ops: 0,
+            inline_image_encountered: false,
+            scan_complete: true,
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativePagePaintError {
+    Page,
+    Budget,
+    ContentUnavailable,
 }
 
 struct Pen {
