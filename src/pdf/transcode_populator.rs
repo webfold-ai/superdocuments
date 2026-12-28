@@ -48,7 +48,12 @@ pub struct TextSpan {
 pub fn geometry_from_transcode(path: impl AsRef<Path>) -> io::Result<Vec<PageGeometry>> {
     let path_ref = path.as_ref();
     let bytes = fs::read(path_ref)?;
-    let doc = parse_document(&bytes).map_err(io_err)?;
+    geometry_from_bytes(&bytes)
+}
+
+/// Same geometry producer on the already-read bounded source bytes.
+pub(crate) fn geometry_from_bytes(bytes: &[u8]) -> io::Result<Vec<PageGeometry>> {
+    let doc = parse_document(bytes).map_err(io_err)?;
     populate_geometry(&doc)
 }
 

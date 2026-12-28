@@ -741,7 +741,7 @@ pub fn extract_file_with_ocr_options(
     options: &OcrOptions,
 ) -> io::Result<String> {
     let path = path.as_ref();
-    run_with_ocr(path, read_pdf_capped(path).map(Cow::Owned), options)
+    run_with_ocr(path, read_pdf_capped(path).map(Cow::Owned), options).map(|r| r.markdown)
 }
 
 /// Like [`extract_file_with_ocr_options`], but the native text comes from `native_bytes` instead of
@@ -752,14 +752,37 @@ pub fn extract_bytes_with_ocr_options(
     native_bytes: &[u8],
     options: &OcrOptions,
 ) -> io::Result<String> {
-    run_with_ocr(path.as_ref(), Ok(Cow::Borrowed(native_bytes)), options)
+    run_with_ocr(path.as_ref(), Ok(Cow::Borrowed(native_bytes)), options).map(|r| r.markdown)
+}
+
+/// Internal text-source receipt produced by the existing extraction route,
+/// not inferred from a populated geometry box or from returned text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PdfTextSource {
+    Native,
+    Ocr,
+    Mixed,
+}
+pub(crate) struct PdfExtraction {
+    pub markdown: String,
+    pub default_source: PdfTextSource,
+    pub page_sources: std::collections::BTreeMap<u32, PdfTextSource>,
+}
+pub(crate) fn extract_file_with_ocr_provenance(
+    path: &Path,
+    options: &OcrOptions,
+) -> io::Result<(PdfExtraction, Vec<transcode_populator::PageGeometry>)> {
+    let bytes = read_pdf_capped(path)?;
+    let report = run_with_ocr(path, Ok(Cow::Borrowed(&bytes)), options)?;
+    let geometry = transcode_populator::geometry_from_bytes(&bytes).unwrap_or_default();
+    Ok((report, geometry))
 }
 
 fn run_with_ocr(
     path: &Path,
     bytes: io::Result<Cow<'_, [u8]>>,
     options: &OcrOptions,
-) -> io::Result<String> {
+) -> io::Result<PdfExtraction> {
     let guard = options
         .config
         .metrics
@@ -872,12 +895,27 @@ fn run_with_ocr(
         };
         let _ = write_log_line(log_path, event);
     }
-    result
+    result.map(|markdown| {
+        let t = timings.lock().expect("phase timings mutex poisoned");
+        let default_source = if !t.used_ocr {
+            PdfTextSource::Native
+        } else if t.page_sources.is_empty() {
+            PdfTextSource::Ocr
+        } else {
+            PdfTextSource::Mixed
+        };
+        PdfExtraction {
+            markdown,
+            default_source,
+            page_sources: t.page_sources.clone(),
+        }
+    })
 }
 
 #[derive(Clone, Debug, Default)]
 struct PhaseTimings {
     used_ocr: bool,
+    page_sources: std::collections::BTreeMap<u32, PdfTextSource>,
     truncated: bool,
     pages_rendered: u64,
     bytes_rendered: u64,
@@ -1180,9 +1218,9 @@ fn merge_native_and_ocr(
     for (i, native) in page_texts.iter().enumerate() {
         let number = i as u32 + 1;
         let ocr_text = ocr_by_page.get(&number).copied().unwrap_or("").trim();
-        let text = if !ocr_pages.contains(&number) || ocr_text.is_empty() {
+        let (text, page_source) = if !ocr_pages.contains(&number) || ocr_text.is_empty() {
             // Not routed to OCR, or OCR read nothing: the native text stays as it is.
-            native.trim().to_string()
+            (native.trim().to_string(), PdfTextSource::Native)
         } else if has_embedded_text(native) {
             // A scan with a stamp: the OCR text is the page, and the stamp stays after it when OCR
             // did not already read it — the stamp can be the only record of a document identifier,
@@ -1201,13 +1239,18 @@ fn merge_native_and_ocr(
                 !wanted.is_empty() && alnum_lower(ocr_text).contains(&wanted)
             };
             if stamp.is_empty() || already_read {
-                ocr_text.to_string()
+                (ocr_text.to_string(), PdfTextSource::Ocr)
             } else {
-                format!("{ocr_text}\n\n{stamp}")
+                (format!("{ocr_text}\n\n{stamp}"), PdfTextSource::Mixed)
             }
         } else {
-            ocr_text.to_string()
+            (ocr_text.to_string(), PdfTextSource::Ocr)
         };
+        timings
+            .lock()
+            .expect("phase timings mutex poisoned")
+            .page_sources
+            .insert(number, page_source);
         if text.is_empty() {
             continue;
         }

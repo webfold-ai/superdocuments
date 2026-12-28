@@ -42,6 +42,41 @@ impl BBox {
     }
 }
 
+/// Native parser's line anchor, not a full bounding box. The source
+/// coordinates have a top-left origin in 72-DPI page points and expose no
+/// height; never turn these into exact PDF lower-left bounding boxes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NativeLineAnchor {
+    pub x0: f64,
+    pub x1: f64,
+    pub y_top: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GeometryProvenance {
+    Unlocated,
+    PartialNativeLine,
+    ProvidedBoxUnverified,
+}
+impl GeometryProvenance {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unlocated => "unlocated",
+            Self::PartialNativeLine => "partial_native_line",
+            Self::ProvidedBoxUnverified => "provided_box_unverified",
+        }
+    }
+}
+fn geometry_provenance(bbox: Option<BBox>, anchor: Option<NativeLineAnchor>) -> GeometryProvenance {
+    if bbox.is_some() {
+        GeometryProvenance::ProvidedBoxUnverified
+    } else if anchor.is_some() {
+        GeometryProvenance::PartialNativeLine
+    } else {
+        GeometryProvenance::Unlocated
+    }
+}
+
 /// Source provenance for a region or span. Markdown and JSON projections carry
 /// this verbatim so a downstream inspector can say "this field came from native
 /// PDF text on page 4, model `transcode d8dc8ea`" or "this cell came from
@@ -57,6 +92,12 @@ pub enum Source {
         psm: u32,
         languages: String,
     },
+    /// A page retained both native text and OCR output. The markdown
+    /// projection does not retain exact per-span ownership, so this remains mixed.
+    Mixed {
+        native_model: String,
+        ocr_model: String,
+    },
     /// A future VLM / document-parser path; placeholder so the schema is stable.
     Vlm { model: String, version: String },
     /// The region was hand-authored or provided by an external stage.
@@ -68,6 +109,7 @@ impl Source {
         match self {
             Self::Native { .. } => "native",
             Self::Ocr { .. } => "ocr",
+            Self::Mixed { .. } => "mixed",
             Self::Vlm { .. } => "vlm",
             Self::External { .. } => "external",
         }
@@ -115,8 +157,15 @@ impl RegionKind {
 pub struct Span {
     pub text: String,
     pub bbox: Option<BBox>,
+    pub native_line_anchor: Option<NativeLineAnchor>,
     /// `(row, col)` for table-cell spans; `None` for free-text spans.
     pub cell: Option<(usize, usize)>,
+}
+
+impl Span {
+    pub fn geometry_provenance(&self) -> GeometryProvenance {
+        geometry_provenance(self.bbox, self.native_line_anchor)
+    }
 }
 
 /// A single page's worth of regions.
@@ -152,6 +201,7 @@ impl Page {
 pub struct Region {
     pub kind: RegionKind,
     pub bbox: Option<BBox>,
+    pub native_line_anchor: Option<NativeLineAnchor>,
     /// Reading-order index within the page (0-based). The projector respects this
     /// when emitting Markdown.
     pub reading_order: u32,
@@ -164,10 +214,14 @@ pub struct Region {
 }
 
 impl Region {
+    pub fn geometry_provenance(&self) -> GeometryProvenance {
+        geometry_provenance(self.bbox, self.native_line_anchor)
+    }
     pub fn new(kind: RegionKind, source: Source, reading_order: u32) -> Self {
         Self {
             kind,
             bbox: None,
+            native_line_anchor: None,
             reading_order,
             source,
             spans: Vec::new(),
@@ -189,6 +243,7 @@ impl Region {
         self.spans.push(Span {
             text: text.into(),
             bbox: None,
+            native_line_anchor: None,
             cell: None,
         });
     }
@@ -197,6 +252,7 @@ impl Region {
         self.spans.push(Span {
             text: text.into(),
             bbox: None,
+            native_line_anchor: None,
             cell: Some((row, col)),
         });
     }
@@ -278,8 +334,8 @@ impl DocumentGraph {
 
     /// Serialize as a JSON string. Hand-rolled to avoid pulling `serde_json` into
     /// `superdocuments`'s dep graph — the graph is meant to be small and
-    /// dependency-free, and JSON output is opt-in. Every span carries its source
-    /// label and bbox so an inspector can audit a field back to its origin pixels.
+    /// dependency-free, and JSON output is opt-in. Regions carry their source
+    /// label, and spans report their explicit geometry provenance (not an inferred exact box).
     pub fn to_json(&self) -> String {
         let mut out = String::with_capacity(1024);
         out.push_str("{\"pages\":[");
@@ -304,6 +360,7 @@ impl DocumentGraph {
                 let _ = write!(out, "{}", r.reading_order);
                 out.push_str(",\"bbox\":");
                 write_json_bbox(&mut out, r.bbox);
+                write_json_geometry(&mut out, r.geometry_provenance(), r.native_line_anchor);
                 out.push_str(",\"source\":");
                 write_json_source(&mut out, &r.source);
                 out.push_str(",\"link\":");
@@ -320,6 +377,7 @@ impl DocumentGraph {
                     write_json_string(&mut out, &s.text);
                     out.push_str(",\"bbox\":");
                     write_json_bbox(&mut out, s.bbox);
+                    write_json_geometry(&mut out, s.geometry_provenance(), s.native_line_anchor);
                     out.push_str(",\"cell\":");
                     match s.cell {
                         Some((row, col)) => {
@@ -370,6 +428,27 @@ fn write_json_bbox(out: &mut String, bbox: Option<BBox>) {
     }
 }
 
+fn write_json_geometry(
+    out: &mut String,
+    provenance: GeometryProvenance,
+    anchor: Option<NativeLineAnchor>,
+) {
+    out.push_str(",\"geometry_provenance\":");
+    write_json_string(out, provenance.label());
+    out.push_str(",\"native_line_anchor\":");
+    if let Some(a) = anchor {
+        out.push_str("{\"x0\":");
+        write_json_number(out, a.x0);
+        out.push_str(",\"x1\":");
+        write_json_number(out, a.x1);
+        out.push_str(",\"y_top\":");
+        write_json_number(out, a.y_top);
+        out.push_str(",\"origin\":\"top-left\",\"unit\":\"pt\"}");
+    } else {
+        out.push_str("null");
+    }
+}
+
 fn write_json_source(out: &mut String, source: &Source) {
     match source {
         Source::Native { model } => {
@@ -395,6 +474,16 @@ fn write_json_source(out: &mut String, source: &Source) {
             let _ = write!(out, "{psm}");
             out.push_str(",\"languages\":");
             write_json_string(out, languages);
+            out.push('}');
+        }
+        Source::Mixed {
+            native_model,
+            ocr_model,
+        } => {
+            out.push_str("{\"label\":\"mixed\",\"native_model\":");
+            write_json_string(out, native_model);
+            out.push_str(",\"ocr_model\":");
+            write_json_string(out, ocr_model);
             out.push('}');
         }
         Source::Vlm { model, version } => {
@@ -598,134 +687,100 @@ pub fn from_native_markdown(markdown: &str, model: impl Into<String>) -> Documen
 /// existing `extract_file_with_ocr` API takes. Re-uses `extract_file_with_ocr`
 /// internally so the source label accurately reflects whether OCR fired.
 pub fn from_pdf_path(path: impl AsRef<Path>) -> std::io::Result<DocumentGraph> {
-    use crate::pdf::{
-        extract_file_with_ocr_options, geometry_from_transcode, OcrConfig, OcrOptions,
-    };
-
+    use crate::pdf::{extract_file_with_ocr_provenance, OcrConfig, OcrOptions, PdfTextSource};
     let options = OcrOptions {
         config: OcrConfig::default(),
         ..Default::default()
     };
-
-    let markdown = extract_file_with_ocr_options(path.as_ref(), &options)?;
-    let source = Source::Ocr {
-        model: concat!("superdocuments-", env!("CARGO_PKG_VERSION")).into(),
-        dpi: 0,
-        psm: 3,
-        languages: "eng".into(),
+    let (report, pages_geom) = extract_file_with_ocr_provenance(path.as_ref(), &options)?;
+    let source = |route| match route {
+        PdfTextSource::Native => Source::Native {
+            model: concat!("superdocuments-", env!("CARGO_PKG_VERSION")).into(),
+        },
+        PdfTextSource::Ocr => Source::Ocr {
+            model: "tesseract fallback (exact version unrecorded)".into(),
+            dpi: 0,
+            psm: 3,
+            languages: "eng".into(),
+        },
+        PdfTextSource::Mixed => Source::Mixed {
+            native_model: concat!("superdocuments-", env!("CARGO_PKG_VERSION")).into(),
+            ocr_model: "tesseract fallback".into(),
+        },
     };
-
-    let mut graph = from_ocr_markdown(&markdown, source);
-    let pages_geom = geometry_from_transcode(path.as_ref()).unwrap_or_default();
+    let mut graph = from_ocr_markdown(&report.markdown, source(report.default_source));
+    graph.source_counts.clear();
+    for page in &mut graph.pages {
+        let route = report
+            .page_sources
+            .get(&page.number)
+            .copied()
+            .unwrap_or(report.default_source);
+        for region in &mut page.regions {
+            region.source = source(route);
+            *graph
+                .source_counts
+                .entry(region.source.label())
+                .or_insert(0) += 1;
+        }
+    }
     overlay_transcode_geometry(&mut graph, &pages_geom);
     Ok(graph)
 }
 
-/// Merge Transcode's per-page geometry signal into the markdown-projected
-/// graph. Each `Page` gets its `width_pts`/`height_pts` from the
-/// matching Transcode page; each `Region`'s `bbox` and each `Span`'s
-/// `bbox` are populated from the first Transcode span whose normalized
-/// text matches.
+/// The native parser exposes a line's x0/x1 and top, not its height.
+/// Preserve only an unambiguous, exact single-span text match as a partial
+/// line anchor. Unmatched/ambiguous OCR or native text remains unlocated.
 fn overlay_transcode_geometry(
     graph: &mut DocumentGraph,
     pages_geom: &[crate::pdf::transcode_populator::PageGeometry],
 ) {
-    for (i, geom_page) in pages_geom.iter().enumerate() {
-        let Some(graph_page) = graph.pages.get_mut(i) else {
+    for graph_page in &mut graph.pages {
+        let Some(geom_page) = pages_geom
+            .iter()
+            .find(|p| p.page_number == graph_page.number as usize)
+        else {
             continue;
         };
         graph_page.width_pts = geom_page.page_width as f64;
         graph_page.height_pts = geom_page.page_height as f64;
-        // Build a lookup keyed by normalized text.
-        let lookup: std::collections::HashMap<String, (f64, f64, f64, f64)> = geom_page
-            .text_spans
-            .iter()
-            .filter(|s| !s.text.trim().is_empty())
-            .map(|s| {
-                (
-                    s.text.trim().to_lowercase(),
-                    (s.x0, s.y, (s.x1 - s.x0).max(0.0), 12.0),
-                )
-            })
-            .collect();
-        if lookup.is_empty() {
-            continue;
-        }
-        // First pass: match regions by their text content. If a region's
-        // text matches a Transcode span exactly, that's the strongest signal.
-        // Fall back to assigning the page bbox when nothing matches — coarse
-        // but at least the field is populated.
-        for region in &mut graph_page.regions {
-            let region_text = region_text(region);
-            let key = region_text.trim().to_lowercase();
-            if let Some(&(x, y, w, h)) = lookup.get(&key) {
-                region.bbox = Some(BBox {
-                    x,
-                    y,
-                    width: w,
-                    height: h,
-                });
-                for span in &mut region.spans {
-                    span.bbox = Some(BBox {
-                        x,
-                        y,
-                        width: w,
-                        height: h,
-                    });
-                }
-            } else if !lookup.is_empty() {
-                // Coarse fallback: use the first Transcode span's bbox for
-                // every span in this region. The text-equality match fails
-                // for most markdown projections because Transcode groups text
-                // by layout but markdown splits by structural cues. Better
-                // than nothing — the bench scores position-equality, which
-                // becomes meaningful only once a real geometry backend is
-                // wired (per the inspector list).
-                //
-                // The pick must be deterministic: the map's iteration order
-                // is randomised per instance (std's SipHash seed), so
-                // `lookup.values().next()` handed a different span's bbox to
-                // every render (the rotated-15deg PDF's docling-json moved
-                // across runs in one process and across processes). The first
-                // non-empty span in Transcode's own order — the same filter
-                // the map was built with — is the value "first" named here,
-                // and it is stable.
-                let first = geom_page
-                    .text_spans
-                    .iter()
-                    .find(|s| !s.text.trim().is_empty())
-                    .map(|s| (s.x0, s.y, (s.x1 - s.x0).max(0.0), 12.0))
-                    .unwrap_or((0.0, 0.0, 0.0, 0.0));
-                region.bbox = Some(BBox {
-                    x: first.0,
-                    y: first.1,
-                    width: first.2,
-                    height: first.3,
-                });
-                for span in &mut region.spans {
-                    span.bbox = region.bbox;
+        let mut graph_counts = std::collections::BTreeMap::new();
+        for region in &graph_page.regions {
+            if matches!(region.source, Source::Native { .. }) {
+                for span in &region.spans {
+                    *graph_counts.entry(span.text.clone()).or_insert(0u32) += 1;
                 }
             }
         }
+        for region in &mut graph_page.regions {
+            if !matches!(region.source, Source::Native { .. }) || region.spans.len() != 1 {
+                continue;
+            }
+            let text = &region.spans[0].text;
+            if text.is_empty() || graph_counts.get(text) != Some(&1) {
+                continue;
+            }
+            let mut matches = geom_page.text_spans.iter().filter(|g| &g.text == text);
+            let Some(g) = matches.next() else { continue };
+            if matches.next().is_some()
+                || ![g.x0, g.x1, g.y].iter().all(|v| v.is_finite())
+                || g.x0 < 0.0
+                || g.x1 <= g.x0
+                || g.x1 > graph_page.width_pts
+                || g.y < 0.0
+                || g.y > graph_page.height_pts
+            {
+                continue;
+            }
+            let anchor = NativeLineAnchor {
+                x0: g.x0,
+                x1: g.x1,
+                y_top: g.y,
+            };
+            region.native_line_anchor = Some(anchor);
+            region.spans[0].native_line_anchor = Some(anchor);
+        }
     }
-}
-
-/// Concatenate a region's text from its spans (if any), else its tag/name.
-fn region_text(region: &Region) -> String {
-    if !region.spans.is_empty() {
-        return region
-            .spans
-            .iter()
-            .map(|s| s.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-    }
-    region
-        .spans
-        .iter()
-        .map(|s| s.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[cfg(test)]
@@ -831,9 +886,106 @@ mod tests {
         );
         let json = g.to_json();
         assert!(json.contains("\"label\":\"ocr\""), "got: {json}");
+        assert!(g
+            .pages
+            .iter()
+            .find(|p| p.number == 1)
+            .is_some_and(|p| !p.regions.is_empty()
+                && p.regions
+                    .iter()
+                    .all(|r| matches!(r.source, Source::Native { .. }))));
+        assert!(g
+            .pages
+            .iter()
+            .find(|p| p.number == 2)
+            .is_some_and(|p| !p.regions.is_empty()
+                && p.regions
+                    .iter()
+                    .all(|r| matches!(r.source, Source::Ocr { .. } | Source::Mixed { .. }))));
+        assert!(g
+            .pages
+            .iter()
+            .flat_map(|p| &p.regions)
+            .all(|r| r.bbox.is_none() && r.spans.iter().all(|s| s.bbox.is_none())));
+
         assert!(
             json.contains("Adversarial Fixture") || json.contains("Mixed Native and Scanned"),
             "expected the page-1 native title in the graph projection"
         );
+    }
+
+    #[test]
+    fn geometry_partial_anchor_only_unique_exact_native_spans() {
+        use crate::pdf::transcode_populator::{PageGeometry, TextSpan};
+        let mut graph = from_native_markdown("<!-- page 1 -->\nExact line\n\nUnmatched text\n\nDuplicate\n\nDuplicate\n\nCase differs\n\nSource duplicate", "fixture");
+        let mut ocr = Region::new(
+            RegionKind::Paragraph,
+            Source::Ocr {
+                model: "fixture".into(),
+                dpi: 100,
+                psm: 3,
+                languages: "eng".into(),
+            },
+            99,
+        );
+        ocr.push_text("OCR only");
+        graph.pages[0].push_region(ocr);
+        let line = |text: &str, x| TextSpan {
+            text: text.into(),
+            x0: x,
+            x1: x + 5.0,
+            y: 10.0,
+        };
+        let geometry = vec![PageGeometry {
+            page_number: 1,
+            page_width: 100.0,
+            page_height: 100.0,
+            text_spans: vec![
+                line("Exact line", 10.0),
+                line("Duplicate", 20.0),
+                line("case differs", 30.0),
+                line("OCR only", 40.0),
+                line("Source duplicate", 50.0),
+                line("Source duplicate", 60.0),
+            ],
+            markdown: String::new(),
+        }];
+        let before = graph.to_markdown();
+        overlay_transcode_geometry(&mut graph, &geometry);
+        assert_eq!(graph.to_markdown(), before);
+        let anchored = graph.pages[0]
+            .regions
+            .iter()
+            .filter(|r| r.native_line_anchor.is_some())
+            .collect::<Vec<_>>();
+        assert_eq!(anchored.len(), 1);
+        assert_eq!(anchored[0].text(), "Exact line");
+        assert_eq!(
+            anchored[0].geometry_provenance(),
+            GeometryProvenance::PartialNativeLine
+        );
+        assert!(graph.pages[0]
+            .regions
+            .iter()
+            .all(|r| r.bbox.is_none() && r.spans.iter().all(|s| s.bbox.is_none())));
+        let json = graph.to_json();
+        assert!(json.contains("\"geometry_provenance\":\"partial_native_line\""));
+        assert!(json.contains("\"geometry_provenance\":\"unlocated\""));
+        assert!(json.contains("\"origin\":\"top-left\""));
+    }
+
+    #[test]
+    fn native_pdf_fixture_retains_source_and_no_fabricated_boxes() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/reportlab-invoice.pdf");
+        let g = from_pdf_path(path).unwrap();
+        assert!(g.pages.iter().flat_map(|p| &p.regions).count() > 0);
+        assert!(g.pages.iter().flat_map(|p| &p.regions).all(|r| matches!(
+            r.source,
+            Source::Native { .. }
+        ) && r.bbox.is_none()
+            && r.spans.iter().all(|s| s.bbox.is_none())));
+        assert!(g.source_counts.get("native").copied().unwrap_or(0) > 0);
+        assert_eq!(g.source_counts.get("ocr"), None);
     }
 }
