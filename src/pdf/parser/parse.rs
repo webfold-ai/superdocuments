@@ -1697,6 +1697,44 @@ impl Document {
         out
     }
 
+    /// Opt-in pre-layout native text-show records for a single 1-based page.
+    /// No OCR, inferred superscript classification or ink box. The explicit
+    /// limits apply to captured records and decoded output bytes.
+    pub fn native_text_runs(
+        &self,
+        page: usize,
+        max_runs: usize,
+        max_bytes: usize,
+    ) -> Result<Vec<NativeTextRun>, NativeTextRunError> {
+        if max_runs == 0 || max_runs > 100_000 || max_bytes == 0 || max_bytes > 4_194_304 {
+            return Err(NativeTextRunError::Budget);
+        }
+        let number = page
+            .checked_sub(1)
+            .and_then(|i| self.page_numbers().get(i).copied())
+            .ok_or(NativeTextRunError::Page)?;
+        let Some(Object::Dict(dict)) = self.object(number) else {
+            return Err(NativeTextRunError::Page);
+        };
+        let mut cache = ContentCache::new();
+        let fonts = self.page_fonts(dict, &mut cache);
+        let imgs = self.image_names(dict);
+        let content = self.page_content(dict, &mut cache);
+        let forms = self.form_texts(dict, &mut cache);
+        let (_, source) = extract_text_collect(
+            &content,
+            &fonts,
+            &imgs,
+            &forms,
+            Some(SourceCapture::new(max_runs, max_bytes)),
+        );
+        let source = source.expect("requested capture");
+        if let Some(error) = source.error {
+            return Err(error);
+        }
+        Ok(source.runs)
+    }
+
     /// Diagnostic: per page, the clustered horizontal-rule y's and vertical-rule x's (the drawn grid).
     pub fn rule_dump(&self) -> Vec<(Vec<f64>, Vec<f64>)> {
         let mut out = Vec::new();
@@ -1931,7 +1969,73 @@ struct Line {
     segs: Vec<(f64, f64, usize, bool)>,
 }
 
+/// A single native text-show string, before line coalescing or inserted layout spaces.
+/// Text follows the existing native CMap decoder, not a promise of perfect encoding.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NativeTextRun {
+    pub ordinal: usize,
+    pub text: String,
+    /// True only if every complete code is represented by the existing font map.
+    pub mapped: bool,
+    /// Supported horizontal page-user-space placement; not an ink bounding box.
+    pub placement: Option<NativeTextPlacement>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NativeTextPlacement {
+    /// Page user coordinates before page display rotation and crop.
+    /// Parser pen start; only explicit_x is directly positioned by a text operator.
+    pub x: f64,
+    /// Raised baseline (including Ts), not glyph top or bottom.
+    pub baseline_y: f64,
+    pub explicit_x: bool,
+    pub font_size: f64,
+    pub text_rise: f64,
+    /// Text em scale in page user units, not glyph height.
+    pub vertical_em: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeTextRunError {
+    Page,
+    Budget,
+    UnsupportedForm,
+}
+
+struct SourceCapture {
+    runs: Vec<NativeTextRun>,
+    max_runs: usize,
+    max_bytes: usize,
+    bytes: usize,
+    error: Option<NativeTextRunError>,
+    rise: f64,
+    axis_aligned: bool,
+    inside_text: bool,
+    explicit_x: bool,
+    fresh_frame: bool,
+    // Graphics-state fields legacy layout did not restore: font, size, Tc, Tw, Tz, TL, Ts.
+    untrusted: u8,
+}
+impl SourceCapture {
+    fn new(max_runs: usize, max_bytes: usize) -> Self {
+        Self {
+            runs: Vec::new(),
+            max_runs,
+            max_bytes,
+            bytes: 0,
+            error: None,
+            rise: 0.,
+            axis_aligned: true,
+            inside_text: false,
+            explicit_x: true,
+            fresh_frame: true,
+            untrusted: 0,
+        }
+    }
+}
+
 struct Pen {
+    source: Option<SourceCapture>,
     lines: Vec<Line>,
     cur: String,
     cur_size: f64,
@@ -1975,6 +2079,7 @@ struct Pen {
 impl Pen {
     fn new() -> Pen {
         Pen {
+            source: None,
             lines: Vec::new(),
             cur: String::new(),
             cur_size: 0.0,
@@ -2063,6 +2168,9 @@ impl Pen {
         for el in elems {
             match el {
                 Tok::Num(k) => {
+                    if let Some(source) = self.source.as_mut() {
+                        source.explicit_x = false;
+                    }
                     self.x += -(k / 1000.0) * sh; // +k moves left (tighter), −k opens a gap
                     if -(k / 1000.0) > 0.18 {
                         pending = true;
@@ -2094,9 +2202,59 @@ impl Pen {
                     pending = false;
                     first = false;
                     self.bt_break = false;
+                    let source_start = self.cur.len();
                     match font {
                         Some(c) => self.cur.push_str(&c.decode(s)),
                         None => self.cur.push_str(&decode_str(s)),
+                    }
+                    if let Some(source) = self.source.as_mut() {
+                        if source.error.is_none() {
+                            let text = &self.cur[source_start..];
+                            if source.runs.len() >= source.max_runs
+                                || text.len() > source.max_bytes.saturating_sub(source.bytes)
+                            {
+                                source.error = Some(NativeTextRunError::Budget);
+                            } else {
+                                let m = self.bt;
+                                let y = self.y + self.d * source.rise;
+                                let x = m[0] * self.x + m[4];
+                                let baseline_y = m[3] * y + m[5];
+                                let vertical_em = (m[3] * self.fs * self.d).abs();
+                                let placement = (source.axis_aligned
+                                    && source.inside_text
+                                    && font.is_some_and(|f| f.horizontal)
+                                    && source.fresh_frame
+                                    && source.untrusted & (2 | 64) == 0
+                                    && (source.explicit_x || source.untrusted & (4 | 8 | 16) == 0)
+                                    && m[1] == 0.
+                                    && m[2] == 0.
+                                    && self.a != 0.
+                                    && self.d != 0.
+                                    && self.fs > 0.
+                                    && vertical_em > 0.
+                                    && [x, baseline_y, vertical_em, source.rise]
+                                        .iter()
+                                        .all(|v| v.is_finite()))
+                                .then_some(NativeTextPlacement {
+                                    x,
+                                    baseline_y,
+                                    explicit_x: source.explicit_x,
+                                    font_size: self.fs,
+                                    text_rise: source.rise,
+                                    vertical_em,
+                                });
+                                let mapped = source.untrusted & 1 == 0
+                                    && font.is_some_and(|c| c.all_codes_mapped(s));
+                                source.bytes += text.len();
+                                source.runs.push(NativeTextRun {
+                                    ordinal: source.runs.len(),
+                                    text: text.to_string(),
+                                    mapped,
+                                    placement,
+                                });
+                            }
+                        }
+                        source.explicit_x = false;
                     }
                     let (em, nch, nsp) = match font {
                         Some(c) => c.run_metrics(s),
@@ -2180,7 +2338,18 @@ fn extract_text(
     imgs: &Table<String, u32>,
     forms: &Table<String, FormText>,
 ) -> Vec<Line> {
+    extract_text_collect(content, fonts, imgs, forms, None).0
+}
+fn extract_text_collect(
+    content: &[u8],
+    fonts: &Table<String, CMap>,
+    imgs: &Table<String, u32>,
+    forms: &Table<String, FormText>,
+    source: Option<SourceCapture>,
+) -> (Vec<Line>, Option<SourceCapture>) {
     let mut p = Pen::new();
+    p.source = source;
+    let mut source_stack = Vec::new();
     // The CTM (`cm`/`q`/`Q`), tracked only to place Form XObjects: page text is laid out in text
     // space, so a form's lines are mapped relative to the CTM in force at the last `BT`.
     let mut ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -2193,6 +2362,9 @@ fn extract_text(
         if let Tok::Kw(op) = &t {
             let nums: Vec<f64> = ops.iter().filter_map(num).collect();
             let last_str = || ops.iter().rev().find(|t| matches!(t, Tok::Str(_)));
+            if let Some(source) = p.source.as_mut() {
+                source.fresh_frame = ctm == text_ctm;
+            }
             match op.as_str() {
                 "cm" if nums.len() >= 6 => {
                     let n = nums.len();
@@ -2208,10 +2380,42 @@ fn extract_text(
                         &ctm,
                     );
                 }
-                "q" => ctm_stack.push(ctm),
+                "q" => {
+                    ctm_stack.push(ctm);
+                    if let Some(source) = p.source.as_ref() {
+                        source_stack.push((
+                            source.rise,
+                            p.fs,
+                            p.tc,
+                            p.tw,
+                            p.tz,
+                            p.leading,
+                            font.map(|f| f as *const CMap),
+                            source.untrusted,
+                        ));
+                    }
+                }
                 "Q" => {
                     if let Some(c) = ctm_stack.pop() {
                         ctm = c;
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if let Some((rise, fs, tc, tw, tz, leading, saved_font, untrusted)) =
+                            source_stack.pop()
+                        {
+                            // Existing layout parser doesn't restore these text parameters: refuse placement
+                            // if that omission would change source geometry or its decoded font identity.
+                            source.untrusted = untrusted
+                                | u8::from(saved_font != font.map(|f| f as *const CMap))
+                                | (u8::from(fs != p.fs) << 1)
+                                | (u8::from(tc != p.tc) << 2)
+                                | (u8::from(tw != p.tw) << 3)
+                                | (u8::from(tz != p.tz) << 4)
+                                | (u8::from(leading != p.leading) << 5);
+                            source.rise = rise;
+                        } else {
+                            source.untrusted = 127;
+                        }
                     }
                 }
                 "BT" => {
@@ -2238,34 +2442,73 @@ fn extract_text(
                     p.ly = 0.0;
                     p.a = 1.0;
                     p.d = 1.0;
+                    if let Some(source) = p.source.as_mut() {
+                        source.axis_aligned = true;
+                        source.inside_text = true;
+                        source.explicit_x = true;
+                        source.fresh_frame = true;
+                    }
                 }
-                "ET" => {}
+                "ET" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.inside_text = false;
+                    }
+                }
                 "Tf" => {
                     if let Some(Tok::Name(n)) = ops.iter().find(|t| matches!(t, Tok::Name(_))) {
                         font = fonts.get(n);
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !1;
+                        }
                     }
                     if let Some(sz) = nums.last() {
                         p.fs = *sz;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !2;
+                        }
                     }
                 }
                 "Tc" => {
                     if let Some(v) = nums.last() {
                         p.tc = *v;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !4;
+                        }
                     }
                 }
                 "Tw" => {
                     if let Some(v) = nums.last() {
                         p.tw = *v;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !8;
+                        }
                     }
                 }
                 "Tz" => {
                     if let Some(v) = nums.last() {
                         p.tz = *v / 100.0;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !16;
+                        }
                     }
                 }
                 "TL" => {
                     if let Some(v) = nums.last() {
                         p.leading = *v;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !32;
+                        }
+                    }
+                }
+                "Ts" => {
+                    // Record explicit text rise for source runs only. Never change legacy layout.
+                    if let Some(source) = p.source.as_mut() {
+                        if nums.len() == 1 && nums[0].is_finite() {
+                            source.rise = nums[0];
+                            source.untrusted &= !64;
+                        } else {
+                            source.untrusted |= 64;
+                        }
                     }
                 }
                 "Tm" => {
@@ -2276,6 +2519,15 @@ fn extract_text(
                         p.ly = nums[5];
                         p.x = nums[4];
                         p.y = nums[5];
+                        if let Some(source) = p.source.as_mut() {
+                            source.axis_aligned = nums.len() == 6
+                                && nums[1] == 0.
+                                && nums[2] == 0.
+                                && nums.iter().all(|v| v.is_finite());
+                            source.explicit_x = true;
+                        }
+                    } else if let Some(source) = p.source.as_mut() {
+                        source.axis_aligned = false;
                     }
                 }
                 "Td" | "TD" => {
@@ -2285,12 +2537,28 @@ fn extract_text(
                         p.ly += p.d * ty;
                         p.x = p.lx;
                         p.y = p.ly;
+                        if let Some(source) = p.source.as_mut() {
+                            source.explicit_x = true;
+                        }
                         if op.as_str() == "TD" {
                             p.leading = -ty;
+                            if let Some(source) = p.source.as_mut() {
+                                source.untrusted &= !32;
+                            }
                         }
+                    } else if let Some(source) = p.source.as_mut() {
+                        source.axis_aligned = false;
                     }
                 }
                 "T*" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.explicit_x = true;
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if source.untrusted & 32 != 0 {
+                            source.axis_aligned = false;
+                        }
+                    }
                     p.ly += p.d * (-p.leading);
                     p.x = p.lx;
                     p.y = p.ly;
@@ -2304,6 +2572,14 @@ fn extract_text(
                     p.show(&ops, font);
                 }
                 "'" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.explicit_x = true;
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if source.untrusted & 32 != 0 {
+                            source.axis_aligned = false;
+                        }
+                    }
                     p.ly += p.d * (-p.leading);
                     p.x = p.lx;
                     p.y = p.ly;
@@ -2312,9 +2588,20 @@ fn extract_text(
                     }
                 }
                 "\"" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.explicit_x = true;
+                    }
                     if nums.len() >= 2 {
                         p.tw = nums[0];
                         p.tc = nums[1];
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !(4 | 8);
+                        }
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if source.untrusted & 32 != 0 {
+                            source.axis_aligned = false;
+                        }
                     }
                     p.ly += p.d * (-p.leading);
                     p.x = p.lx;
@@ -2329,6 +2616,9 @@ fn extract_text(
                     if let Some(Tok::Name(n)) = ops.iter().rev().find(|t| matches!(t, Tok::Name(_)))
                     {
                         if let Some(form) = forms.get(n) {
+                            if let Some(source) = p.source.as_mut() {
+                                source.error = Some(NativeTextRunError::UnsupportedForm);
+                            }
                             // A form's text is laid out at its paint point, with its own fonts (or the
                             // page's). Forms are not nested: the empty table ends the recursion.
                             let (ff, fi) = match &form.own {
@@ -2363,7 +2653,7 @@ fn extract_text(
         }
     }
     p.flush();
-    p.lines
+    (p.lines, p.source)
 }
 
 // ── the glyph→unicode decode: the font's /ToUnicode CMap IS the Map face (code → unicode), O(1) get.
@@ -2436,10 +2726,23 @@ pub struct CMap {
     dw: i64,
     /// Whether the font declares widths (`/Widths` or a CIDFont `/W`), so `adv` gives end-x exactly.
     widths: bool,
+    /// Source-run placement qualified only for simple horizontal or Identity-H fonts.
+    horizontal: bool,
     /// is this a bold font? (BaseFont name or FontDescriptor ForceBold/FontWeight) — a heading signal.
     bold: bool,
 }
 impl CMap {
+    fn all_codes_mapped(&self, bytes: &[u8]) -> bool {
+        let w = self.width.max(1);
+        bytes.len() % w == 0
+            && w <= 4
+            && bytes.chunks_exact(w).all(|raw| {
+                let code = raw.iter().fold(0u32, |acc, &b| (acc << 8) | u32::from(b));
+                self.map.get(&code).is_some()
+                    || self.enc.get(&code).is_some()
+                    || self.base.get(&code).is_some()
+            })
+    }
     /// Decode a PDF text string by reading `width`-byte codes and `get`-ing each (O(1) per code).
     fn decode(&self, bytes: &[u8]) -> String {
         let w = self.width.max(1);
@@ -2748,6 +3051,7 @@ fn parse_cmap(bytes: &[u8]) -> CMap {
         adv: Table::new(),
         dw: 500,
         widths: false,
+        horizontal: false,
         bold: false,
     }
 }
@@ -2785,6 +3089,7 @@ impl Document {
                             adv: Table::new(),
                             dw: 500,
                             widths: false,
+                            horizontal: false,
                             bold: false,
                         });
                         // simple fonts are 1-byte; only Type0 (CID) is multi-byte
@@ -2792,6 +3097,8 @@ impl Document {
                         if !type0 {
                             cm.width = 1;
                         }
+                        cm.horizontal = !type0
+                            || matches!(font.get(&"Encoding".to_string()), Some(Object::Name(name)) if name == "Identity-H");
                         // /Encoding /Differences is the second Map face (code → glyph name → unicode)
                         cm.enc = self.encoding_map(font);
                         // ... and the /Encoding *name* is the base face under both (cp1252 etc.).
