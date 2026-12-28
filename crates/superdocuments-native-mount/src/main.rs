@@ -109,6 +109,7 @@ impl Recognizer for Rec<'_> {
     }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let program_start = Instant::now();
     let args = std::env::args().collect::<Vec<_>>();
     if args.len() != 7
         || !matches!(
@@ -120,6 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let output = std::path::Path::new(&args[6]);
     fs::create_dir_all(output)?;
+    let model_start = Instant::now();
     let det = fs::read(&args[3])?;
     let rec = fs::read(&args[4])?;
     let dm = AdmittedModel::admit(&det, ModelKind::TinyDetector)?;
@@ -143,7 +145,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         model: rp,
         dict: pinned,
     };
+    println!(
+        "model_load_admit_prepare_ms={}",
+        model_start.elapsed().as_secs_f64() * 1000.
+    );
+    let pdf_start = Instant::now();
     let pdf = fs::read(&args[2])?;
+    println!("pdf_read_ms={}", pdf_start.elapsed().as_secs_f64() * 1000.);
     let start = Instant::now();
     let out = native_ocr::extract_pdf_graph(
         &pdf,
@@ -153,7 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(&mut r),
     )?;
     println!(
-        "status={:?} evidence={:?} end_to_end_ms={}",
+        "status={:?} evidence={:?} in_memory_graph_extract_ms={}",
         out.pages,
         out.evidence,
         start.elapsed().as_secs_f64() * 1000.
@@ -162,6 +170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if out.pages != [Status::Recognized] {
         return Err("fixture not recognized".into());
     }
+    let output_start = Instant::now();
     let evidence = out.receipt_term().map_err(|e| e.msg)?;
     let raw = wirefold::codec::syntax::cerealize_term(&evidence);
     assert_eq!(
@@ -176,5 +185,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         serde_json::to_vec_pretty(&docling)?,
     )?;
 
+    println!(
+        "output_project_encode_write_ms={}",
+        output_start.elapsed().as_secs_f64() * 1000.
+    );
+    println!(
+        "main_elapsed_ms={}",
+        program_start.elapsed().as_secs_f64() * 1000.
+    );
     Ok(())
 }
