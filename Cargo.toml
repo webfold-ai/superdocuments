@@ -48,6 +48,8 @@ sheetfold = { path = "sheetfold", version = "0.36.1", default-features = false }
 transcode = { version = "0.2.0", git = "https://github.com/webfold-ai/transcode", tag = "v0.2.0", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Incremental source receipt for bounded CSV ingestion; already resolved in Cargo.lock.
+sha2 = "=0.11.3"
 # The serve face (feature `serve`): the house HTTP stack (axum 0.8, the version
 # ai-gateway pins at head), its runtime, and a client for `http` sources.
 axum = { version = "0.8", features = ["multipart"], optional = true }
@@ -70,3 +72,4 @@ required-features = ["serve"]
 [dev-dependencies]
 tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+

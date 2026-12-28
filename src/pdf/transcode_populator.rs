@@ -64,7 +64,8 @@ fn populate_geometry(doc: &Document) -> io::Result<Vec<PageGeometry>> {
     // Pull page count FIRST so we can use it for the per-page-md padding
     // below. We compute it from the catalog's /Pages /Count, falling back
     // to the number of page_boxes.
-    let boxes = doc.page_boxes();
+    let prepared = doc.prepare_layout();
+    let boxes = prepared.page_boxes();
     let page_count_estimate = doc
         .object(doc.root())
         .and_then(|o| doc.resolve(o))
@@ -88,7 +89,7 @@ fn populate_geometry(doc: &Document) -> io::Result<Vec<PageGeometry>> {
 
     // Transcode's markdown includes a `<!-- page N -->` comment per page.
     // Split on those so each page's markdown is in `pages[i].markdown`.
-    let full_markdown = doc.markdown();
+    let full_markdown = prepared.markdown_pages(None).concat();
     let mut per_page_md: Vec<String> = Vec::new();
     let mut current = String::new();
     for line in full_markdown.lines() {

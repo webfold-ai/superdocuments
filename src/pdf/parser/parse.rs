@@ -329,7 +329,13 @@ impl Document {
 /// The drawn rules of a page: horizontal `(y, x0, x1)` and vertical `(x, y0, y1)`.
 type PageRules = (Vec<(f64, f64, f64)>, Vec<(f64, f64, f64)>);
 /// One page's laid-out lines with its drawn rules.
-type PageData = Vec<(Vec<Line>, PageRules)>;
+struct PageEvidence {
+    page_object: u32,
+    lines: Vec<Line>,
+    rules: PageRules,
+    paint: Option<NativePagePaintEvidence>,
+}
+type PageData = Vec<PageEvidence>;
 /// One row of `Document::table_debug`.
 type TableDebugRow = (usize, usize, usize, usize, usize, bool, bool, usize, usize);
 
@@ -406,22 +412,38 @@ fn matmul(m: &[f64; 6], n: &[f64; 6]) -> [f64; 6] {
 /// Extract the axis-aligned ruling lines from a content stream — tracking the CTM (`cm`/`q`/`Q`) and
 /// the path (`m`/`l`/`re`), emitting each segment in user space on a paint op. The grid the table is
 /// drawn with. Returns (horizontal rules `(y, x0, x1)`, vertical rules `(x, y0, y1)`).
-fn extract_rules(content: &[u8]) -> PageRules {
-    let (mut h, mut v): PageRules = (Vec::new(), Vec::new());
-    let mut ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-    let mut stack: Vec<[f64; 6]> = Vec::new();
-    let map = |c: &[f64; 6], px: f64, py: f64| {
-        (c[0] * px + c[2] * py + c[4], c[1] * px + c[3] * py + c[5])
-    };
-    let (mut cur, mut start) = ((0.0, 0.0), (0.0, 0.0));
-    let mut segs: Vec<((f64, f64), (f64, f64))> = Vec::new();
-    // Subpaths must remain distinct: a fill can paint many separate cell
-    // backgrounds or thin rule rectangles in one operation.
-    let mut subpaths = vec![0usize];
-    let mut ops: Vec<f64> = Vec::new();
-    let mut lex = Lex::new(content);
-    while let Some(t) = lex.next() {
-        match &t {
+#[derive(Default)]
+struct RuleFold {
+    rules: PageRules,
+    ctm: [f64; 6],
+    stack: Vec<[f64; 6]>,
+    cur: (f64, f64),
+    start: (f64, f64),
+    segs: Vec<((f64, f64), (f64, f64))>,
+    subpaths: Vec<usize>,
+    ops: Vec<f64>,
+}
+impl RuleFold {
+    fn new() -> Self {
+        Self {
+            ctm: [1., 0., 0., 1., 0., 0.],
+            subpaths: vec![0],
+            ..Self::default()
+        }
+    }
+    fn push(&mut self, t: &Tok) {
+        let (h, v) = &mut self.rules;
+        let (mut ctm, mut cur, mut start) = (self.ctm, self.cur, self.start);
+        let (stack, segs, subpaths, ops) = (
+            &mut self.stack,
+            &mut self.segs,
+            &mut self.subpaths,
+            &mut self.ops,
+        );
+        let map = |c: &[f64; 6], px: f64, py: f64| {
+            (c[0] * px + c[2] * py + c[4], c[1] * px + c[3] * py + c[5])
+        };
+        match t {
             Tok::Num(x) => ops.push(*x),
             Tok::Kw(op) => {
                 let n = ops.len();
@@ -518,8 +540,20 @@ fn extract_rules(content: &[u8]) -> PageRules {
             }
             _ => ops.clear(),
         }
+
+        self.ctm = ctm;
+        self.cur = cur;
+        self.start = start;
     }
-    (h, v)
+}
+#[cfg(test)]
+fn extract_rules(content: &[u8]) -> PageRules {
+    let mut fold = RuleFold::new();
+    let mut lex = Lex::new(content);
+    while let Some(t) = lex.next() {
+        fold.push(&t)
+    }
+    fold.rules
 }
 
 // The two edges of a filled rule are a single painted stripe. A wide
@@ -1919,30 +1953,25 @@ struct Geo {
 }
 
 fn line_geometry(lines: &[std::borrow::Cow<'_, Line>]) -> Vec<Geo> {
-    let mut g: Vec<Geo> = lines
+    use super::flow_geometry::{column_rights, LineExtent};
+    let extents: Vec<_> = lines
         .iter()
-        .map(|l| Geo {
+        .map(|l| LineExtent {
             x0: l.segs.first().map_or(0.0, |s| s.0),
             x1: l.segs.iter().map(|s| s.1).fold(f64::MIN, f64::max),
-            col_right: 0.0,
+            size: l.size,
         })
         .collect();
-    let page_right = g.iter().map(|x| x.x1).fold(f64::MIN, f64::max);
-    for i in 0..g.len() {
-        if lines.len() > 2500 {
-            g[i].col_right = page_right;
-            continue;
-        }
-        let tol = 2.0 * lines[i].size.max(1.0);
-        let mut right = g[i].x1;
-        for j in 0..g.len() {
-            if (g[j].x0 - g[i].x0).abs() <= tol {
-                right = right.max(g[j].x1);
-            }
-        }
-        g[i].col_right = right;
-    }
-    g
+    let rights = column_rights(&extents);
+    extents
+        .into_iter()
+        .zip(rights)
+        .map(|(e, col_right)| Geo {
+            x0: e.x0,
+            x1: e.x1,
+            col_right,
+        })
+        .collect()
 }
 
 /// Does line `i` continue the paragraph that ends at `cur.last`? Same kind (body or heading), the next
@@ -2073,12 +2102,68 @@ impl Document {
     }
 
     fn markdown_pages_inner(&self, seed: Option<&super::RegionSeed>) -> Vec<String> {
+        self.prepare_layout().markdown_pages(seed)
+    }
+    /// Borrow-bound source layout, not a durable identity or complete ink model.
+    pub(crate) fn prepare_layout(&self) -> PreparedLayout<'_> {
+        PreparedLayout {
+            document: self,
+            pages: self.page_data(),
+        }
+    }
+    pub(crate) fn prepare_layout_capture(
+        &self,
+        page: usize,
+        max_runs: usize,
+        max_bytes: usize,
+    ) -> Result<
+        (
+            PreparedLayout<'_>,
+            Vec<NativeTextRun>,
+            NativePagePaintEvidence,
+        ),
+        NativeTextRunError,
+    > {
+        if max_runs == 0 || max_runs > 100_000 || max_bytes == 0 || max_bytes > 4_194_304 {
+            return Err(NativeTextRunError::Budget);
+        }
+        let number = page
+            .checked_sub(1)
+            .and_then(|i| self.page_numbers().get(i).copied())
+            .ok_or(NativeTextRunError::Page)?;
+        let (pages, source) =
+            self.page_data_capture(Some((number, SourceCapture::new(max_runs, max_bytes))));
+        let source = source.ok_or(NativeTextRunError::Page)?;
+        if let Some(error) = source.error {
+            return Err(error);
+        }
+        let paint = pages
+            .iter()
+            .find(|p| p.page_object == number)
+            .and_then(|p| p.paint.clone())
+            .ok_or(NativeTextRunError::Page)?;
+        Ok((
+            PreparedLayout {
+                document: self,
+                pages,
+            },
+            source.runs,
+            paint,
+        ))
+    }
+}
+pub(crate) struct PreparedLayout<'doc> {
+    document: &'doc Document,
+    pages: PageData,
+}
+impl PreparedLayout<'_> {
+    pub(crate) fn markdown_pages(&self, seed: Option<&super::RegionSeed>) -> Vec<String> {
         let mut pages_out = Vec::new();
-        let pdata = self.page_data();
+        let pdata = &self.pages;
         // The body font size = the char-weighted modal size (the THRONE of the size histogram); headings
         // are the off-throne lines, OR bold / section-numbered same-size lines.
         let mut hist: Table<i64, i64> = Table::new();
-        for (lines, _) in &pdata {
+        for PageEvidence { lines, .. } in pdata {
             for l in lines {
                 if l.size > 0.0 {
                     hist.add((l.size * 2.0).round() as i64, l.text.chars().count() as i64);
@@ -2090,7 +2175,12 @@ impl Document {
             .max_by_key(|(_, c)| **c)
             .map(|(k, _)| *k as f64 / 2.0)
             .unwrap_or(0.0);
-        for (lines, (h, v)) in &pdata {
+        for PageEvidence {
+            lines,
+            rules: (h, v),
+            ..
+        } in pdata
+        {
             // generate candidates, then GATE by the seed (if given) or the geometric hand-read.
             let mut cands: Vec<Cand> = table_candidates(lines, h, v)
                 .into_iter()
@@ -2116,10 +2206,17 @@ impl Document {
         }
         pages_out
     }
-
+}
+impl Document {
     /// Per page: the laid-out lines (document = reading order) + the drawn ruling lines. The shared
     /// prepare for markdown / training.
     fn page_data(&self) -> PageData {
+        self.page_data_capture(None).0
+    }
+    fn page_data_capture(
+        &self,
+        mut capture: Option<(u32, SourceCapture)>,
+    ) -> (PageData, Option<SourceCapture>) {
         let mut pages = Vec::new();
         if let Some(Object::Dict(cat)) = self.object(self.root) {
             let mut seen = super::Table::new();
@@ -2129,21 +2226,57 @@ impl Document {
             }
         }
         let mut pdata = Vec::new();
+        let mut captured = None;
         let mut contents = ContentCache::new();
         for pnum in pages {
             if let Some(Object::Dict(page)) = self.object(pnum) {
                 let fonts = self.page_fonts(page, &mut contents);
                 let imgs = self.image_names(page);
-                let content = self.page_content(page, &mut contents);
+                let (content, complete) = self.page_content_observed(page, &mut contents);
                 let forms = self.form_texts(page, &mut contents);
-                let lines: Vec<Line> = extract_text(&content, &fonts, &imgs, &forms)
+                let mut rules = RuleFold::new();
+                let source = if capture.as_ref().is_some_and(|(id, _)| *id == pnum) {
+                    capture.take().map(|(_, cap)| cap)
+                } else {
+                    None
+                };
+                let mut paint = source
+                    .as_ref()
+                    .map(|_| PaintFold::new(pnum, content.len(), 4_000_000));
+                if content.len() > 16 * 1024 * 1024 {
+                    if let Some(p) = paint.as_mut() {
+                        p.evidence.scan_complete = false
+                    }
+                }
+                let (lines, source) = extract_text_collect(
+                    &content,
+                    &fonts,
+                    &imgs,
+                    &forms,
+                    source,
+                    Some(&mut rules),
+                    paint.as_mut(),
+                );
+                let paint = paint.map(|mut p| {
+                    p.evidence.scan_complete &= complete;
+                    p.evidence
+                });
+                if source.is_some() {
+                    captured = source
+                }
+                let lines = lines
                     .into_iter()
                     .filter(|l| !l.text.trim().is_empty())
                     .collect();
-                pdata.push((lines, extract_rules(&content)));
+                pdata.push(PageEvidence {
+                    page_object: pnum,
+                    lines,
+                    rules: rules.rules,
+                    paint,
+                });
             }
         }
-        pdata
+        (pdata, captured)
     }
 
     /// The Form XObjects of a page's resources, decoded: each one's content and, when it has its own
@@ -2192,7 +2325,12 @@ impl Document {
     /// candidate is a positive; a non-table doc's any candidate is a negative; the rest are ambiguous).
     pub fn table_candidate_feats(&self) -> Vec<(u64, bool)> {
         let mut out = Vec::new();
-        for (lines, (h, v)) in &self.page_data() {
+        for PageEvidence {
+            lines,
+            rules: (h, v),
+            ..
+        } in &self.page_data()
+        {
             for c in table_candidates(lines, h, v) {
                 out.push((c.feat, c.geo_ok));
             }
@@ -2204,8 +2342,17 @@ impl Document {
     /// box layout the structure read (the `Web.sweep` edge-read) operates on. This is pdffold's
     /// content-stream lift exposed for the structure fold: the geometry is already here, no pixels.
     pub fn page_boxes(&self) -> Vec<Vec<(String, f64, f64, f64)>> {
+        self.prepare_layout().page_boxes()
+    }
+}
+impl PreparedLayout<'_> {
+    pub(crate) fn page_boxes(&self) -> Vec<Vec<(String, f64, f64, f64)>> {
+        debug_assert!(self
+            .pages
+            .iter()
+            .all(|p| self.document.object(p.page_object).is_some()));
         let mut out = Vec::new();
-        for (lines, _) in &self.page_data() {
+        for PageEvidence { lines, .. } in &self.pages {
             let mut boxes = Vec::new();
             for l in lines {
                 for (si, &(x0, x1, soff, _)) in l.segs.iter().enumerate() {
@@ -2220,11 +2367,114 @@ impl Document {
         }
         out
     }
+}
+impl Document {
+    /// Opt-in pre-layout native text-show records for a single 1-based page.
+    /// No OCR, inferred superscript classification or ink box. The explicit
+    /// limits apply to captured records and decoded output bytes.
+    pub fn native_text_runs(
+        &self,
+        page: usize,
+        max_runs: usize,
+        max_bytes: usize,
+    ) -> Result<Vec<NativeTextRun>, NativeTextRunError> {
+        if max_runs == 0 || max_runs > 100_000 || max_bytes == 0 || max_bytes > 4_194_304 {
+            return Err(NativeTextRunError::Budget);
+        }
+        let number = page
+            .checked_sub(1)
+            .and_then(|i| self.page_numbers().get(i).copied())
+            .ok_or(NativeTextRunError::Page)?;
+        let Some(Object::Dict(dict)) = self.object(number) else {
+            return Err(NativeTextRunError::Page);
+        };
+        let mut cache = ContentCache::new();
+        let fonts = self.page_fonts(dict, &mut cache);
+        let imgs = self.image_names(dict);
+        let content = self.page_content(dict, &mut cache);
+        let forms = self.form_texts(dict, &mut cache);
+        let (_, source) = extract_text_collect(
+            &content,
+            &fonts,
+            &imgs,
+            &forms,
+            Some(SourceCapture::new(max_runs, max_bytes)),
+            None,
+            None,
+        );
+        let source = source.expect("requested capture");
+        if let Some(error) = source.error {
+            return Err(error);
+        }
+        Ok(source.runs)
+    }
+
+    /// Inspect directly decoded page-content paint operators before any line or image fold.
+    /// This counts observed operators, not visible glyphs, painted pixel area, or text semantics.
+    /// It deliberately does not descend Form XObjects or scan inline image binary data.
+    pub fn native_page_paint_evidence(
+        &self,
+        page: usize,
+        max_decoded_bytes: usize,
+        max_tokens: usize,
+    ) -> Result<NativePagePaintEvidence, NativePagePaintError> {
+        if max_decoded_bytes == 0
+            || max_decoded_bytes > 16 * 1024 * 1024
+            || max_tokens == 0
+            || max_tokens > 4_000_000
+        {
+            return Err(NativePagePaintError::Budget);
+        }
+        let object = page
+            .checked_sub(1)
+            .and_then(|i| self.page_numbers().get(i).copied())
+            .ok_or(NativePagePaintError::Page)?;
+        let Some(Object::Dict(dict)) = self.object(object) else {
+            return Err(NativePagePaintError::Page);
+        };
+        // Unlike the legacy page walker, never silently skip a missing/unsupported content stream.
+        let mut cache = ContentCache::new();
+        cache.budget = max_decoded_bytes;
+        let mut content = Vec::new();
+        if let Some(value) = dict.get(&"Contents".to_string()) {
+            let resolved = self
+                .resolve(value)
+                .ok_or(NativePagePaintError::ContentUnavailable)?;
+            let items = match resolved {
+                Object::Array(items) => items.as_slice(),
+                Object::Stream(..) => std::slice::from_ref(value),
+                _ => return Err(NativePagePaintError::ContentUnavailable),
+            };
+            for item in items {
+                let Object::Ref(n, g) = item else {
+                    return Err(NativePagePaintError::ContentUnavailable);
+                };
+                let part = cache
+                    .stream(self, *n, *g)
+                    .ok_or(NativePagePaintError::ContentUnavailable)?;
+                if part.len() > max_decoded_bytes.saturating_sub(content.len()) {
+                    return Err(NativePagePaintError::Budget);
+                }
+                content.extend_from_slice(&part);
+            }
+        }
+        let images = self.image_names(dict);
+        let mut paint = PaintFold::new(object, content.len(), max_tokens);
+        let mut lex = Lex::new(&content);
+        while paint.evidence.scan_complete {
+            let Some(t) = lex.next() else { break };
+            paint.push(&t, &images);
+        }
+        if paint.over_budget {
+            return Err(NativePagePaintError::Budget);
+        }
+        Ok(paint.evidence)
+    }
 
     /// Diagnostic: per page, the clustered horizontal-rule y's and vertical-rule x's (the drawn grid).
     pub fn rule_dump(&self) -> Vec<(Vec<f64>, Vec<f64>)> {
         let mut out = Vec::new();
-        for (_lines, (h, v)) in &self.page_data() {
+        for PageEvidence { rules: (h, v), .. } in &self.page_data() {
             out.push((
                 cluster_coords(h.iter().map(|r| r.0).collect(), 3.0),
                 cluster_coords(v.iter().map(|r| r.0).collect(), 3.0),
@@ -2237,7 +2487,12 @@ impl Document {
     /// columns from the TEXT's whitespace gutters give the logical column count vs the raw rule count?
     pub fn gutter_vs_rule(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
-        for (lines, (h, v)) in &self.page_data() {
+        for PageEvidence {
+            lines,
+            rules: (h, v),
+            ..
+        } in &self.page_data()
+        {
             let hys = cluster_coords(h.iter().map(|r| r.0).collect(), 3.0);
             let vxs = cluster_coords(v.iter().map(|r| r.0).collect(), 3.0);
             if hys.len() < 2 {
@@ -2264,7 +2519,12 @@ impl Document {
     /// a page with no candidate emits one all-zero row carrying just the rule counts (ruled vs borderless).
     pub fn table_debug(&self) -> Vec<TableDebugRow> {
         let mut out = Vec::new();
-        for (lines, (h, v)) in &self.page_data() {
+        for PageEvidence {
+            lines,
+            rules: (h, v),
+            ..
+        } in &self.page_data()
+        {
             let nh = cluster_coords(h.iter().map(|r| r.0).collect(), 3.0).len();
             let nv = cluster_coords(v.iter().map(|r| r.0).collect(), 3.0).len();
             let cands = table_candidates(lines, h, v);
@@ -2360,33 +2620,47 @@ impl Document {
         }
     }
 
-    fn page_content(&self, page: &Dict, cache: &mut ContentCache) -> Vec<u8> {
+    fn page_content(&self, page: &Dict, cache: &mut ContentCache) -> std::rc::Rc<Vec<u8>> {
+        self.page_content_observed(page, cache).0
+    }
+    fn page_content_observed(
+        &self,
+        page: &Dict,
+        cache: &mut ContentCache,
+    ) -> (std::rc::Rc<Vec<u8>>, bool) {
         let mut bytes = Vec::new();
-        // `/Contents` is a stream or an array of streams (ISO 32000-1 7.7.3.3), and either may be reached
-        // through an indirect reference: Aspose.Pdf writes `/Contents 13 0 R` with `13 0 obj [14 0 R 15 0 R] endobj`.
-        let append_array = |a: &[Object], cache: &mut ContentCache, bytes: &mut Vec<u8>| {
-            for r in a {
-                if let Object::Ref(n, g) = r {
-                    if let Some(b) = cache.stream(self, *n, *g) {
-                        bytes.extend_from_slice(&b);
-                        bytes.push(b'\n');
+        let mut complete = true;
+        let append_array =
+            |a: &[Object], cache: &mut ContentCache, bytes: &mut Vec<u8>, complete: &mut bool| {
+                for r in a {
+                    if let Object::Ref(n, g) = r {
+                        if let Some(b) = cache.stream(self, *n, *g) {
+                            bytes.extend_from_slice(&b);
+                            bytes.push(b'\n');
+                        } else {
+                            *complete = false
+                        }
+                    } else {
+                        *complete = false
                     }
                 }
-            }
-        };
+            };
         match page.get(&"Contents".to_string()) {
             Some(Object::Ref(n, g)) => match self.ref_object(*n, *g) {
-                Some(Object::Array(a)) => append_array(a, cache, &mut bytes),
+                Some(Object::Array(a)) => append_array(a, cache, &mut bytes, &mut complete),
                 _ => {
                     if let Some(b) = cache.stream(self, *n, *g) {
-                        bytes.extend_from_slice(&b);
+                        return (b, true);
+                    } else {
+                        complete = false
                     }
                 }
             },
-            Some(Object::Array(a)) => append_array(a, cache, &mut bytes),
-            _ => {}
+            Some(Object::Array(a)) => append_array(a, cache, &mut bytes, &mut complete),
+            None => {}
+            _ => complete = false,
         }
-        bytes
+        (std::rc::Rc::new(bytes), complete)
     }
 }
 
@@ -2456,7 +2730,182 @@ struct Line {
     segs: Vec<(f64, f64, usize, bool)>,
 }
 
+/// A single native text-show string, before line coalescing or inserted layout spaces.
+/// Text follows the existing native CMap decoder, not a promise of perfect encoding.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NativeTextRun {
+    pub ordinal: usize,
+    pub text: String,
+    /// True only if every complete code is represented by the existing font map.
+    pub mapped: bool,
+    /// Supported horizontal page-user-space placement; not an ink bounding box.
+    pub placement: Option<NativeTextPlacement>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NativeTextPlacement {
+    /// Page user coordinates before page display rotation and crop.
+    /// Parser pen start; only explicit_x is directly positioned by a text operator.
+    pub x: f64,
+    /// Raised baseline (including Ts), not glyph top or bottom.
+    pub baseline_y: f64,
+    pub explicit_x: bool,
+    pub font_size: f64,
+    pub text_rise: f64,
+    /// Text em scale in page user units, not glyph height.
+    pub vertical_em: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeTextRunError {
+    Page,
+    Budget,
+    UnsupportedForm,
+}
+
+struct SourceCapture {
+    runs: Vec<NativeTextRun>,
+    max_runs: usize,
+    max_bytes: usize,
+    bytes: usize,
+    error: Option<NativeTextRunError>,
+    rise: f64,
+    axis_aligned: bool,
+    inside_text: bool,
+    explicit_x: bool,
+    fresh_frame: bool,
+    // Graphics-state fields legacy layout did not restore: font, size, Tc, Tw, Tz, TL, Ts.
+    untrusted: u8,
+}
+impl SourceCapture {
+    fn new(max_runs: usize, max_bytes: usize) -> Self {
+        Self {
+            runs: Vec::new(),
+            max_runs,
+            max_bytes,
+            bytes: 0,
+            error: None,
+            rise: 0.,
+            axis_aligned: true,
+            inside_text: false,
+            explicit_x: true,
+            fresh_frame: true,
+            untrusted: 0,
+        }
+    }
+}
+
+/// Direct PDF page-content observations. Even a complete token scan is not
+/// proof of visible pixels, glyph ink bounds, or complete native extraction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NativePagePaintEvidence {
+    pub page_object: u32,
+    pub decoded_content_bytes: usize,
+    pub tokens: usize,
+    pub vector_paint_ops: usize,
+    pub curve_ops: usize,
+    pub text_show_ops: usize,
+    pub clip_ops: usize,
+    pub shading_ops: usize,
+    pub direct_image_ops: usize,
+    pub unresolved_xobject_ops: usize,
+    pub inline_image_encountered: bool,
+    pub scan_complete: bool,
+}
+impl Default for NativePagePaintEvidence {
+    fn default() -> Self {
+        Self {
+            page_object: 0,
+            decoded_content_bytes: 0,
+            tokens: 0,
+            vector_paint_ops: 0,
+            curve_ops: 0,
+            text_show_ops: 0,
+            clip_ops: 0,
+            shading_ops: 0,
+            direct_image_ops: 0,
+            unresolved_xobject_ops: 0,
+            inline_image_encountered: false,
+            scan_complete: true,
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativePagePaintError {
+    Page,
+    Budget,
+    ContentUnavailable,
+}
+
+// The strict paint API and optional graph source capture use one observer,
+// with no second scan of tokens when mounted in the native interpreter.
+struct PaintFold {
+    evidence: NativePagePaintEvidence,
+    last_name: Option<String>,
+    max_tokens: usize,
+    over_budget: bool,
+}
+impl PaintFold {
+    fn new(page_object: u32, decoded_content_bytes: usize, max_tokens: usize) -> Self {
+        Self {
+            evidence: NativePagePaintEvidence {
+                page_object,
+                decoded_content_bytes,
+                ..Default::default()
+            },
+            last_name: None,
+            max_tokens,
+            over_budget: false,
+        }
+    }
+    fn push(&mut self, tok: &Tok, images: &Table<String, u32>) {
+        if !self.evidence.scan_complete {
+            return;
+        }
+        let e = &mut self.evidence;
+        e.tokens += 1;
+        if e.tokens > self.max_tokens {
+            self.over_budget = true;
+            e.scan_complete = false;
+            return;
+        }
+        match tok {
+            Tok::Name(name) => self.last_name = Some(name.clone()),
+            Tok::Kw(op) => {
+                match op.as_str() {
+                    "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" => {
+                        e.vector_paint_ops += 1
+                    }
+                    "c" | "v" | "y" => e.curve_ops += 1,
+                    "Tj" | "TJ" | "'" | "\"" => e.text_show_ops += 1,
+                    "W" | "W*" => e.clip_ops += 1,
+                    "sh" => e.shading_ops += 1,
+                    "Do" => {
+                        if self
+                            .last_name
+                            .as_ref()
+                            .is_some_and(|n| images.get(n).is_some())
+                        {
+                            e.direct_image_ops += 1
+                        } else {
+                            e.unresolved_xobject_ops += 1
+                        }
+                    }
+                    "BI" => {
+                        e.inline_image_encountered = true;
+                        e.scan_complete = false;
+                    }
+                    _ => {}
+                }
+                self.last_name = None;
+            }
+            _ => self.last_name = None,
+        }
+    }
+}
+
 struct Pen {
+    source: Option<SourceCapture>,
     lines: Vec<Line>,
     cur: String,
     cur_size: f64,
@@ -2500,6 +2949,7 @@ struct Pen {
 impl Pen {
     fn new() -> Pen {
         Pen {
+            source: None,
             lines: Vec::new(),
             cur: String::new(),
             cur_size: 0.0,
@@ -2588,6 +3038,9 @@ impl Pen {
         for el in elems {
             match el {
                 Tok::Num(k) => {
+                    if let Some(source) = self.source.as_mut() {
+                        source.explicit_x = false;
+                    }
                     self.x += -(k / 1000.0) * sh; // +k moves left (tighter), −k opens a gap
                     if -(k / 1000.0) > 0.18 {
                         pending = true;
@@ -2619,9 +3072,59 @@ impl Pen {
                     pending = false;
                     first = false;
                     self.bt_break = false;
+                    let source_start = self.cur.len();
                     match font {
                         Some(c) => self.cur.push_str(&c.decode(s)),
                         None => self.cur.push_str(&decode_str(s)),
+                    }
+                    if let Some(source) = self.source.as_mut() {
+                        if source.error.is_none() {
+                            let text = &self.cur[source_start..];
+                            if source.runs.len() >= source.max_runs
+                                || text.len() > source.max_bytes.saturating_sub(source.bytes)
+                            {
+                                source.error = Some(NativeTextRunError::Budget);
+                            } else {
+                                let m = self.bt;
+                                let y = self.y + self.d * source.rise;
+                                let x = m[0] * self.x + m[4];
+                                let baseline_y = m[3] * y + m[5];
+                                let vertical_em = (m[3] * self.fs * self.d).abs();
+                                let placement = (source.axis_aligned
+                                    && source.inside_text
+                                    && font.is_some_and(|f| f.horizontal)
+                                    && source.fresh_frame
+                                    && source.untrusted & (2 | 64) == 0
+                                    && (source.explicit_x || source.untrusted & (4 | 8 | 16) == 0)
+                                    && m[1] == 0.
+                                    && m[2] == 0.
+                                    && self.a != 0.
+                                    && self.d != 0.
+                                    && self.fs > 0.
+                                    && vertical_em > 0.
+                                    && [x, baseline_y, vertical_em, source.rise]
+                                        .iter()
+                                        .all(|v| v.is_finite()))
+                                .then_some(NativeTextPlacement {
+                                    x,
+                                    baseline_y,
+                                    explicit_x: source.explicit_x,
+                                    font_size: self.fs,
+                                    text_rise: source.rise,
+                                    vertical_em,
+                                });
+                                let mapped = source.untrusted & 1 == 0
+                                    && font.is_some_and(|c| c.all_codes_mapped(s));
+                                source.bytes += text.len();
+                                source.runs.push(NativeTextRun {
+                                    ordinal: source.runs.len(),
+                                    text: text.to_string(),
+                                    mapped,
+                                    placement,
+                                });
+                            }
+                        }
+                        source.explicit_x = false;
                     }
                     let (em, nch, nsp) = match font {
                         Some(c) => c.run_metrics(s),
@@ -2705,7 +3208,20 @@ fn extract_text(
     imgs: &Table<String, u32>,
     forms: &Table<String, FormText>,
 ) -> Vec<Line> {
+    extract_text_collect(content, fonts, imgs, forms, None, None, None).0
+}
+fn extract_text_collect(
+    content: &[u8],
+    fonts: &Table<String, CMap>,
+    imgs: &Table<String, u32>,
+    forms: &Table<String, FormText>,
+    source: Option<SourceCapture>,
+    mut rules: Option<&mut RuleFold>,
+    mut paint: Option<&mut PaintFold>,
+) -> (Vec<Line>, Option<SourceCapture>) {
     let mut p = Pen::new();
+    p.source = source;
+    let mut source_stack = Vec::new();
     // The CTM (`cm`/`q`/`Q`), tracked only to place Form XObjects: page text is laid out in text
     // space, so a form's lines are mapped relative to the CTM in force at the last `BT`.
     let mut ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -2713,11 +3229,23 @@ fn extract_text(
     let mut text_ctm = ctm;
     let mut font: Option<&CMap> = None; // the current font's CMap, set by Tf (the Map face)
     let mut ops: Vec<Tok> = Vec::new();
+    let mut nums: Vec<f64> = Vec::new();
     let mut lex = Lex::new(content);
     while let Some(t) = lex.next() {
+        if let Some(r) = rules.as_deref_mut() {
+            r.push(&t)
+        }
+        if let Some(paint) = paint.as_deref_mut() {
+            paint.push(&t, imgs)
+        }
+
         if let Tok::Kw(op) = &t {
-            let nums: Vec<f64> = ops.iter().filter_map(num).collect();
+            nums.clear();
+            nums.extend(ops.iter().filter_map(num));
             let last_str = || ops.iter().rev().find(|t| matches!(t, Tok::Str(_)));
+            if let Some(source) = p.source.as_mut() {
+                source.fresh_frame = ctm == text_ctm;
+            }
             match op.as_str() {
                 "cm" if nums.len() >= 6 => {
                     let n = nums.len();
@@ -2733,10 +3261,42 @@ fn extract_text(
                         &ctm,
                     );
                 }
-                "q" => ctm_stack.push(ctm),
+                "q" => {
+                    ctm_stack.push(ctm);
+                    if let Some(source) = p.source.as_ref() {
+                        source_stack.push((
+                            source.rise,
+                            p.fs,
+                            p.tc,
+                            p.tw,
+                            p.tz,
+                            p.leading,
+                            font.map(|f| f as *const CMap),
+                            source.untrusted,
+                        ));
+                    }
+                }
                 "Q" => {
                     if let Some(c) = ctm_stack.pop() {
                         ctm = c;
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if let Some((rise, fs, tc, tw, tz, leading, saved_font, untrusted)) =
+                            source_stack.pop()
+                        {
+                            // Existing layout parser doesn't restore these text parameters: refuse placement
+                            // if that omission would change source geometry or its decoded font identity.
+                            source.untrusted = untrusted
+                                | u8::from(saved_font != font.map(|f| f as *const CMap))
+                                | (u8::from(fs != p.fs) << 1)
+                                | (u8::from(tc != p.tc) << 2)
+                                | (u8::from(tw != p.tw) << 3)
+                                | (u8::from(tz != p.tz) << 4)
+                                | (u8::from(leading != p.leading) << 5);
+                            source.rise = rise;
+                        } else {
+                            source.untrusted = 127;
+                        }
                     }
                 }
                 "BT" => {
@@ -2763,34 +3323,73 @@ fn extract_text(
                     p.ly = 0.0;
                     p.a = 1.0;
                     p.d = 1.0;
+                    if let Some(source) = p.source.as_mut() {
+                        source.axis_aligned = true;
+                        source.inside_text = true;
+                        source.explicit_x = true;
+                        source.fresh_frame = true;
+                    }
                 }
-                "ET" => {}
+                "ET" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.inside_text = false;
+                    }
+                }
                 "Tf" => {
                     if let Some(Tok::Name(n)) = ops.iter().find(|t| matches!(t, Tok::Name(_))) {
                         font = fonts.get(n);
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !1;
+                        }
                     }
                     if let Some(sz) = nums.last() {
                         p.fs = *sz;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !2;
+                        }
                     }
                 }
                 "Tc" => {
                     if let Some(v) = nums.last() {
                         p.tc = *v;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !4;
+                        }
                     }
                 }
                 "Tw" => {
                     if let Some(v) = nums.last() {
                         p.tw = *v;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !8;
+                        }
                     }
                 }
                 "Tz" => {
                     if let Some(v) = nums.last() {
                         p.tz = *v / 100.0;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !16;
+                        }
                     }
                 }
                 "TL" => {
                     if let Some(v) = nums.last() {
                         p.leading = *v;
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !32;
+                        }
+                    }
+                }
+                "Ts" => {
+                    // Record explicit text rise for source runs only. Never change legacy layout.
+                    if let Some(source) = p.source.as_mut() {
+                        if nums.len() == 1 && nums[0].is_finite() {
+                            source.rise = nums[0];
+                            source.untrusted &= !64;
+                        } else {
+                            source.untrusted |= 64;
+                        }
                     }
                 }
                 "Tm" => {
@@ -2801,6 +3400,15 @@ fn extract_text(
                         p.ly = nums[5];
                         p.x = nums[4];
                         p.y = nums[5];
+                        if let Some(source) = p.source.as_mut() {
+                            source.axis_aligned = nums.len() == 6
+                                && nums[1] == 0.
+                                && nums[2] == 0.
+                                && nums.iter().all(|v| v.is_finite());
+                            source.explicit_x = true;
+                        }
+                    } else if let Some(source) = p.source.as_mut() {
+                        source.axis_aligned = false;
                     }
                 }
                 "Td" | "TD" => {
@@ -2810,12 +3418,28 @@ fn extract_text(
                         p.ly += p.d * ty;
                         p.x = p.lx;
                         p.y = p.ly;
+                        if let Some(source) = p.source.as_mut() {
+                            source.explicit_x = true;
+                        }
                         if op.as_str() == "TD" {
                             p.leading = -ty;
+                            if let Some(source) = p.source.as_mut() {
+                                source.untrusted &= !32;
+                            }
                         }
+                    } else if let Some(source) = p.source.as_mut() {
+                        source.axis_aligned = false;
                     }
                 }
                 "T*" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.explicit_x = true;
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if source.untrusted & 32 != 0 {
+                            source.axis_aligned = false;
+                        }
+                    }
                     p.ly += p.d * (-p.leading);
                     p.x = p.lx;
                     p.y = p.ly;
@@ -2829,6 +3453,14 @@ fn extract_text(
                     p.show(&ops, font);
                 }
                 "'" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.explicit_x = true;
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if source.untrusted & 32 != 0 {
+                            source.axis_aligned = false;
+                        }
+                    }
                     p.ly += p.d * (-p.leading);
                     p.x = p.lx;
                     p.y = p.ly;
@@ -2837,9 +3469,20 @@ fn extract_text(
                     }
                 }
                 "\"" => {
+                    if let Some(source) = p.source.as_mut() {
+                        source.explicit_x = true;
+                    }
                     if nums.len() >= 2 {
                         p.tw = nums[0];
                         p.tc = nums[1];
+                        if let Some(source) = p.source.as_mut() {
+                            source.untrusted &= !(4 | 8);
+                        }
+                    }
+                    if let Some(source) = p.source.as_mut() {
+                        if source.untrusted & 32 != 0 {
+                            source.axis_aligned = false;
+                        }
                     }
                     p.ly += p.d * (-p.leading);
                     p.x = p.lx;
@@ -2854,6 +3497,9 @@ fn extract_text(
                     if let Some(Tok::Name(n)) = ops.iter().rev().find(|t| matches!(t, Tok::Name(_)))
                     {
                         if let Some(form) = forms.get(n) {
+                            if let Some(source) = p.source.as_mut() {
+                                source.error = Some(NativeTextRunError::UnsupportedForm);
+                            }
                             // A form's text is laid out at its paint point, with its own fonts (or the
                             // page's). Forms are not nested: the empty table ends the recursion.
                             let (ff, fi) = match &form.own {
@@ -2888,7 +3534,7 @@ fn extract_text(
         }
     }
     p.flush();
-    p.lines
+    (p.lines, p.source)
 }
 
 // ── the glyph→unicode decode: the font's /ToUnicode CMap IS the Map face (code → unicode), O(1) get.
@@ -2961,10 +3607,23 @@ pub struct CMap {
     dw: i64,
     /// Whether the font declares widths (`/Widths` or a CIDFont `/W`), so `adv` gives end-x exactly.
     widths: bool,
+    /// Source-run placement qualified only for simple horizontal or Identity-H fonts.
+    horizontal: bool,
     /// is this a bold font? (BaseFont name or FontDescriptor ForceBold/FontWeight) — a heading signal.
     bold: bool,
 }
 impl CMap {
+    fn all_codes_mapped(&self, bytes: &[u8]) -> bool {
+        let w = self.width.max(1);
+        bytes.len() % w == 0
+            && w <= 4
+            && bytes.chunks_exact(w).all(|raw| {
+                let code = raw.iter().fold(0u32, |acc, &b| (acc << 8) | u32::from(b));
+                self.map.get(&code).is_some()
+                    || self.enc.get(&code).is_some()
+                    || self.base.get(&code).is_some()
+            })
+    }
     /// Decode a PDF text string by reading `width`-byte codes and `get`-ing each (O(1) per code).
     fn decode(&self, bytes: &[u8]) -> String {
         let w = self.width.max(1);
@@ -3273,6 +3932,7 @@ fn parse_cmap(bytes: &[u8]) -> CMap {
         adv: Table::new(),
         dw: 500,
         widths: false,
+        horizontal: false,
         bold: false,
     }
 }
@@ -3310,6 +3970,7 @@ impl Document {
                             adv: Table::new(),
                             dw: 500,
                             widths: false,
+                            horizontal: false,
                             bold: false,
                         });
                         // simple fonts are 1-byte; only Type0 (CID) is multi-byte
@@ -3317,6 +3978,8 @@ impl Document {
                         if !type0 {
                             cm.width = 1;
                         }
+                        cm.horizontal = !type0
+                            || matches!(font.get(&"Encoding".to_string()), Some(Object::Name(name)) if name == "Identity-H");
                         // /Encoding /Differences is the second Map face (code → glyph name → unicode)
                         cm.enc = self.encoding_map(font);
                         // ... and the /Encoding *name* is the base face under both (cp1252 etc.).
@@ -4106,6 +4769,87 @@ mod paint_rule_regressions {
                     );
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod preparation_tests {
+    use super::*;
+    #[test]
+    fn shared_page_tokens_preserve_independent_operand_rules_and_text() {
+        let bytes=b"q 1 0 0 1 10 20 cm 0 0 20 10 re S 100 /irrelevant 1 2 m 9 2 l S BT /F1 12 Tf 0 0 Td (Hello) Tj ET Q";
+        let fonts = Table::new();
+        let images = Table::new();
+        let forms = Table::new();
+        let independent = extract_text(bytes, &fonts, &images, &forms);
+        let mut rules = RuleFold::new();
+        let combined =
+            extract_text_collect(bytes, &fonts, &images, &forms, None, Some(&mut rules), None).0;
+        assert_eq!(
+            independent.iter().map(|l| &l.text).collect::<Vec<_>>(),
+            combined.iter().map(|l| &l.text).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            rules.rules.0,
+            vec![(20., 10., 30.), (30., 10., 30.), (22., 11., 19.)]
+        );
+        assert_eq!(rules.rules.1, vec![(30., 20., 30.), (10., 20., 30.)]);
+    }
+    #[test]
+    fn direct_page_stream_borrows_and_indirect_arrays_keep_separators() {
+        let mut doc = Document::default();
+        doc.set_object(1, Object::Stream(Dict::new(), b"BT".to_vec()));
+        doc.set_object(2, Object::Stream(Dict::new(), b"ET".to_vec()));
+        doc.set_object(3, Object::Array(vec![Object::Ref(1, 0), Object::Ref(2, 0)]));
+        doc.gens.put(1, 0);
+        doc.gens.put(2, 0);
+        doc.gens.put(3, 0);
+        let mut page = Dict::new();
+        page.put("Contents".into(), Object::Ref(1, 0));
+        let mut cache = ContentCache::new();
+        let one = doc.page_content(&page, &mut cache);
+        assert!(std::rc::Rc::ptr_eq(
+            &one,
+            &cache.stream(&doc, 1, 0).unwrap()
+        ));
+        page.put("Contents".into(), Object::Ref(3, 0));
+        assert_eq!(doc.page_content(&page, &mut cache).as_slice(), b"BT\nET\n");
+        page.put("Contents".into(), Object::Ref(1, 1));
+        assert!(doc.page_content(&page, &mut cache).is_empty());
+        assert!(!doc.page_content_observed(&page, &mut cache).1);
+        page.put(
+            "Contents".into(),
+            Object::Array(vec![Object::Ref(1, 0), Object::Ref(2, 1)]),
+        );
+        let (partial, complete) = doc.page_content_observed(&page, &mut cache);
+        assert_eq!(partial.as_slice(), b"BT\n");
+        assert!(!complete);
+    }
+}
+#[cfg(test)]
+mod prepared_layout_tests {
+    use super::*;
+    #[test]
+    fn prepared_layout_matches_separate_projections_for_existing_fixtures() {
+        for name in ["reportlab-invoice.pdf", "borderless-table.pdf"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name);
+            let bytes = std::fs::read(path).unwrap();
+            let doc = Document::parse(&bytes).unwrap();
+            let prepared = doc.prepare_layout();
+            assert!(std::ptr::eq(prepared.document, &doc));
+            assert_eq!(
+                prepared
+                    .pages
+                    .iter()
+                    .map(|p| p.page_object)
+                    .collect::<Vec<_>>(),
+                doc.page_numbers()
+            );
+            assert_eq!(prepared.page_boxes(), doc.page_boxes());
+            assert_eq!(prepared.markdown_pages(None), doc.markdown_pages());
         }
     }
 }

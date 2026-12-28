@@ -17,6 +17,7 @@ pub mod export;
 pub mod labels;
 pub mod render;
 pub mod sha256;
+pub mod table_index;
 pub mod types;
 
 pub use chunk::{

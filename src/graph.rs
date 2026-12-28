@@ -837,3 +837,8 @@ mod tests {
         );
     }
 }
+
+mod native_pdf;
+pub use native_pdf::{
+    from_native_pdf_page_evidence, NativePdfPageEvidence, NativePdfPageEvidenceError,
+};
