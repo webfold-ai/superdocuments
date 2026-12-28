@@ -381,3 +381,203 @@ impl Output {
         }).to_string())
     }
 }
+
+// Source-admission entry. Existing default graph path remains unchanged.
+mod table_cells;
+pub use table_cells::{ObservedCellLine, TableCellReadout, TableReadoutStatus};
+
+/// Source-bound observations from a direct, actually admitted PDF raster.
+/// This is not a recognized DocumentGraph table; even observed cell lines have
+/// unknown completeness. The original graph/projections are never rewritten.
+pub struct SourceBoundTableReadout {
+    source_sha256: String,
+    page: u32,
+    page_object: u32,
+    image_object: u32,
+    image_generation: u16,
+    width: u32,
+    height: u32,
+    channels: u8,
+    ctm: [f64; 6],
+    scope: String,
+    readout: TableCellReadout,
+}
+impl SourceBoundTableReadout {
+    pub fn readout(&self) -> &TableCellReadout {
+        &self.readout
+    }
+    pub fn page(&self) -> u32 {
+        self.page
+    }
+    pub fn source_sha256(&self) -> &str {
+        &self.source_sha256
+    }
+    /// Map qualified source raster edges to PDF points, not a glyph ink bbox.
+    /// The CTM was validated by the existing direct-raster parser.
+    pub fn point_bbox(&self, b: PixelBox) -> Option<BBox> {
+        if b.left >= b.right || b.top >= b.bottom || b.right > self.width || b.bottom > self.height
+        {
+            return None;
+        }
+        let [a, _, _, d, e, f] = self.ctm;
+        Some(BBox {
+            x: e + a * b.left as f64 / self.width as f64,
+            y: f + d * (self.height - b.bottom) as f64 / self.height as f64,
+            width: a * (b.right - b.left) as f64 / self.width as f64,
+            height: d * (b.bottom - b.top) as f64 / self.height as f64,
+        })
+    }
+    /// The outer receipt adds PDF source identity and point boxes to the
+    /// raster-only readout. Unknown cell completeness remains Unknown.
+    pub fn receipt_term(&self) -> wirefold::codec::syntax::SyntaxTerm {
+        use wirefold::codec::syntax::{Atom, SyntaxTerm as T};
+        let txt = |v: &str| T::B(Atom::Str(v.into()));
+        fn num(v: impl ToString) -> T {
+            T::B(Atom::Num(v.to_string()))
+        }
+        fn point(v: Option<BBox>) -> T {
+            match v {
+                Some(b) => T::Fourth(vec![num(b.x), num(b.y), num(b.width), num(b.height)]),
+                None => T::Unknown,
+            }
+        }
+        let cells = if self.readout.geometry().disposition()
+            == super::raster_table_topology::Disposition::EnclosedCandidate
+        {
+            T::Fourth(
+                self.readout
+                    .geometry()
+                    .spans()
+                    .iter()
+                    .zip(self.readout.observed_lines())
+                    .map(|(span, lines)| {
+                        T::Bu(vec![
+                            ("cell_point_rect".into(), point(self.point_bbox(span.rect))),
+                            (
+                                "observed_line_point_rects".into(),
+                                match lines {
+                                    Some(lines) => T::Fourth(
+                                        lines
+                                            .iter()
+                                            .map(|l| point(self.point_bbox(l.rect)))
+                                            .collect(),
+                                    ),
+                                    None => T::Unknown,
+                                },
+                            ),
+                            ("cell_content_complete".into(), T::Unknown),
+                        ])
+                    })
+                    .collect(),
+            )
+        } else {
+            T::Unknown
+        };
+        T::Bu(vec![
+            (
+                "schema".into(),
+                txt("superdocuments.pdf_raster_table_readout.v1"),
+            ),
+            ("source_sha256".into(), txt(&self.source_sha256)),
+            ("page".into(), num(self.page)),
+            ("page_object".into(), num(self.page_object)),
+            ("image_object".into(), num(self.image_object)),
+            ("image_generation".into(), num(self.image_generation)),
+            ("width".into(), num(self.width)),
+            ("height".into(), num(self.height)),
+            ("channels".into(), num(self.channels)),
+            (
+                "ctm".into(),
+                T::Fourth(self.ctm.iter().map(|v| num(*v)).collect()),
+            ),
+            ("scope".into(), txt(&self.scope)),
+            ("readout".into(), self.readout.receipt_term()),
+            ("cell_point_evidence".into(), cells),
+        ])
+    }
+}
+
+/// Explicitly requested, source-bound raster table region. Existing PDF
+/// direct-image paint/transform/decoder admission is not weakened; no fallback
+/// to arbitrary embedded images or generic graph/Markdown projection.
+/// Detectors must provide qualified line boxes owned by this region. This is
+/// not a claim that the detector found every line or that every cell is empty.
+pub fn extract_pdf_table_readout(
+    bytes: &[u8],
+    page: u32,
+    region: PixelBox,
+    scope: &str,
+    limits: Limits,
+    detector: &mut dyn Detector,
+    recognizer: &mut dyn Recognizer,
+) -> io::Result<SourceBoundTableReadout> {
+    if !valid_id(scope)
+        || page == 0
+        || limits.pages == 0
+        || limits.pages > 2000
+        || limits.pixels_per_page == 0
+        || limits.pixels_per_page > 16_000_000
+        || limits.lines_per_page == 0
+        || limits.lines_per_page > 2048
+        || limits.crop_pixels_per_page > 64_000_000
+        || limits.output_bytes > 16 << 20
+        || limits.timeout.is_zero()
+        || limits.timeout > Duration::from_secs(3600)
+        || bytes.len() > super::MAX_PDF_BYTES
+        || !bytes.starts_with(b"%PDF-")
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "native table limits/scope/PDF",
+        ));
+    }
+    let budget = Budget {
+        scope,
+        deadline: Instant::now() + limits.timeout,
+    };
+    let source_sha256 = hex_sha(bytes);
+    parse_pages(bytes, |doc| {
+        let ids = doc.page_numbers();
+        if ids.len() > limits.pages {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "page limit"));
+        }
+        let page_object = *ids
+            .get(page as usize - 1)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "page missing"))?;
+        if budget.expired() {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "deadline"));
+        }
+        let r = doc
+            .native_raster(page_object, limits.pixels_per_page)
+            .map_err(|reason| io::Error::new(io::ErrorKind::Unsupported, reason))?;
+        let geometry = super::raster_table_topology::inspect(raster(&r), region, budget).map_err(
+            |reason| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("raster table geometry: {reason:?}"),
+                )
+            },
+        )?;
+        let readout = table_cells::read_table_candidate(
+            raster(&r),
+            geometry,
+            detector,
+            recognizer,
+            limits,
+            budget,
+        );
+        Ok(SourceBoundTableReadout {
+            source_sha256,
+            page,
+            page_object,
+            image_object: r.object,
+            image_generation: r.generation,
+            width: r.width,
+            height: r.height,
+            channels: r.channels,
+            ctm: r.ctm,
+            scope: scope.into(),
+            readout,
+        })
+    })?
+}

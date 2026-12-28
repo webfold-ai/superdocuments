@@ -436,6 +436,21 @@ impl TableEvidence {
     pub fn raster_sha256(&self) -> &str {
         &self.raster_sha256
     }
+    /// Exact geometry/raster identity, including dimensions and channel count.
+    pub(crate) fn matches_raster(&self, raster: &Raster<'_>) -> bool {
+        self.raster_width == raster.width
+            && self.raster_height == raster.height
+            && self.raster_channels == raster.channels
+            && (raster.width as usize)
+                .checked_mul(raster.height as usize)
+                .and_then(|n| n.checked_mul(raster.channels as usize))
+                == Some(raster.pixels.len())
+            && self.raster_sha256
+                == apeiron::crypto::sha256::sha256(raster.pixels)
+                    .iter()
+                    .map(|v| format!("{v:02x}"))
+                    .collect::<String>()
+    }
     /// Typed raster geometry receipt, deliberately not a page/source-image
     /// provenance assertion. A full mount must bind the PDF object and CTM.
     pub fn receipt_term(&self) -> wirefold::codec::syntax::SyntaxTerm {
