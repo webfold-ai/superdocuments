@@ -160,6 +160,175 @@ fn unary(a: &V, f: impl Fn(f32) -> f32) -> Res<V> {
     a.floats()?;
     V::new(a.dims.clone(), a.x.iter().map(|&x| f(x)).collect())
 }
+// Exact exported learned affine/HardSwish block. Match source graph use and
+// operand ordering rather than fitting constants or collapsing non-associative
+// operations. The optional lowering preserves each original f32 rounding.
+fn affine_hswish_shape<'a>(
+    v: &[Node<'a>],
+    uses: &BTreeMap<&'a str, usize>,
+    vals: &BTreeMap<&'a str, V>,
+) -> bool {
+    const OPS: [&str; 12] = [
+        "Add",
+        "Identity",
+        "Mul",
+        "Identity",
+        "Add",
+        "Identity",
+        "HardSigmoid",
+        "Mul",
+        "Mul",
+        "Identity",
+        "Add",
+        "Identity",
+    ];
+    const ARITY: [usize; 12] = [2, 1, 2, 1, 2, 1, 1, 2, 2, 1, 2, 1];
+    if v.len() != 12
+        || !v.iter().map(|n| n.op).eq(OPS)
+        || v.iter()
+            .zip(ARITY)
+            .any(|(n, k)| n.inputs.len() != k || n.outputs.len() != 1)
+    {
+        return false;
+    }
+    if v.iter().enumerate().any(|(i, n)| {
+        (!n.domain.is_empty() && n.domain != "ai.onnx")
+            || if i == 6 {
+                n.attrs.len() != 2
+                    || !n.attrs.contains_key("alpha")
+                    || !n.attrs.contains_key("beta")
+            } else {
+                !n.attrs.is_empty()
+            }
+    }) {
+        return false;
+    }
+    if v.iter().enumerate().any(|(i, n)| {
+        vals.contains_key(n.outputs[0]) || v[..i].iter().any(|p| p.outputs[0] == n.outputs[0])
+    }) {
+        return false;
+    }
+    if v[..11]
+        .iter()
+        .enumerate()
+        .any(|(i, n)| uses.get(n.outputs[0]) != Some(&(if i == 5 { 2 } else { 1 })))
+    {
+        return false;
+    }
+    // Operand order follows the exported block exactly. No reassociation/FMA.
+    let o = |i: usize| v[i].outputs[0];
+    v[1].inputs[0] == o(0)
+        && v[2].inputs[1] == o(1)
+        && v[3].inputs[0] == o(2)
+        && v[4].inputs[0] == o(3)
+        && v[5].inputs[0] == o(4)
+        && v[6].inputs[0] == o(5)
+        && v[7].inputs[0] == o(6)
+        && v[7].inputs[1] == o(5)
+        && v[8].inputs[1] == o(7)
+        && v[9].inputs[0] == o(8)
+        && v[10].inputs[0] == o(9)
+        && v[11].inputs[0] == o(10)
+}
+
+fn affine_hswish_kernel(
+    a: &V,
+    bias: &V,
+    scale1: f32,
+    bias1: f32,
+    alpha: f32,
+    beta: f32,
+    scale2: f32,
+    bias2: f32,
+) -> Res<Option<V>> {
+    if a.i.is_some()
+        || bias.i.is_some()
+        || a.dims.len() != 4
+        || a.dims[0] != 1
+        || a.dims[2] == 0
+        || a.dims[3] == 0
+        || a.dims[1] == 0
+        || a.x.len() <= 1 // Scalar-left broadcast preserves the original output rank.
+        || !(bias.x.len() == 1 || bias.dims == [1, a.dims[1], 1, 1])
+    {
+        return Ok(None);
+    }
+    // A model-independent conservative bound certifies every intermediate
+    // without scanning seven materialized arrays. |x|<=2^40 and all parameters
+    // <=2^16: even allowing a full factor-two for each rounded addition or
+    // product, the largest intermediate is <2^90, well inside finite f32.
+    // Outside the certified box use the original per-op finite checks.
+    const PARAM_LIMIT: f32 = 65_536.;
+    const INPUT_LIMIT: f32 = 1_099_511_627_776.;
+    if ![scale1, bias1, alpha, beta, scale2, bias2]
+        .iter()
+        .chain(bias.x.iter())
+        .all(|x| x.abs() <= PARAM_LIMIT)
+    {
+        return Ok(None);
+    }
+    let hw = a.dims[2] * a.dims[3];
+    let mut out = Vec::with_capacity(a.x.len());
+    let mut bounded = true;
+    for (c, plane) in a.x.chunks_exact(hw).enumerate() {
+        let b = if bias.x.len() == 1 {
+            bias.x[0]
+        } else {
+            bias.x[c]
+        };
+        for &x in plane {
+            bounded &= x.abs() <= INPUT_LIMIT;
+            let y0 = x + b;
+            let y1 = scale1 * y0;
+            let y2 = y1 + bias1;
+            let h = (alpha * y2 + beta).clamp(0., 1.);
+            let y3 = h * y2;
+            let y4 = scale2 * y3;
+            let y5 = y4 + bias2;
+            out.push(y5);
+        }
+    }
+    if !bounded {
+        return Ok(None);
+    }
+    if out.len() != a.x.len() {
+        return Err("activation shape".into());
+    }
+    Ok(Some(V {
+        dims: a.dims.clone(),
+        x: Arc::new(out),
+        i: None,
+    }))
+}
+
+fn try_affine_hswish<'a>(
+    v: &[Node<'a>],
+    vals: &BTreeMap<&'a str, V>,
+    uses: &BTreeMap<&'a str, usize>,
+) -> Res<Option<V>> {
+    if !affine_hswish_shape(v, uses, vals) {
+        return Ok(None);
+    }
+    let scalar = |k| {
+        vals.get(k)
+            .filter(|x| x.i.is_none() && x.x.len() == 1)
+            .map(|x| x.x[0])
+    };
+    let (Some(a), Some(b), Some(s1), Some(b1), Some(s2), Some(b2)) = (
+        vals.get(v[0].inputs[0]),
+        vals.get(v[0].inputs[1]),
+        scalar(v[2].inputs[0]),
+        scalar(v[4].inputs[1]),
+        scalar(v[8].inputs[0]),
+        scalar(v[10].inputs[1]),
+    ) else {
+        return Ok(None);
+    };
+    let alpha = af(&v[6], "alpha")?;
+    let beta = af(&v[6], "beta")?;
+    affine_hswish_kernel(a, b, s1, b1, alpha, beta, s2, b2)
+}
+
 fn axes(n: &Node, k: &str, rank: usize) -> Res<Vec<usize>> {
     let a = ais(n, k)?;
     let mut out = vec![];
@@ -537,6 +706,7 @@ struct Executor<'a> {
     uses: BTreeMap<&'a str, usize>,
     packed: BTreeMap<&'a str, apeiron::crt_complex::gemm_i8::F32PackedB>,
     direct_nchw: bool,
+    fused_affine_hswish: bool,
     lowered: bool,
     spatial: RefCell<BTreeMap<SpatialKey, Arc<SpatialPlan>>>,
     policy: apeiron::crt_complex::gemm_i8::F32GemmPolicy,
@@ -671,6 +841,7 @@ impl<'a> Executor<'a> {
             uses,
             packed,
             direct_nchw: std::env::var_os("OCR_DIRECT_NCHW").is_some(),
+            fused_affine_hswish: std::env::var_os("OCR_FUSED_AFFINE_HSWISH").is_some(),
             lowered: std::env::var_os("OCR_LOWERED").is_some(),
             spatial: RefCell::new(BTreeMap::new()),
             policy: apeiron::crt_complex::gemm_i8::F32GemmPolicy {
@@ -1044,6 +1215,29 @@ impl<'a> Executor<'a> {
         for (i, n) in self.g.nodes.iter().enumerate() {
             if i < skip_until || n.op == "Constant" {
                 continue;
+            }
+            if fast && self.fused_affine_hswish && i + 11 < self.g.nodes.len() {
+                let v = &self.g.nodes[i..i + 12];
+                let t = Instant::now();
+                if let Some(y) = try_affine_hswish(v, &vals, &uses)? {
+                    vals.insert(v[11].outputs[0], y);
+                    // Every intermediate is private to this block; all original
+                    // input-use accounting still runs, including graph fanouts.
+                    for node in v {
+                        for &input in &node.inputs {
+                            let count = uses.get_mut(input).ok_or("affine fused uses")?;
+                            *count -= 1;
+                            if *count == 0 {
+                                vals.remove(input);
+                            }
+                        }
+                    }
+                    let st = perf.entry("ExactAffineHardSwish").or_insert((0, 0.));
+                    st.0 += 1;
+                    st.1 += t.elapsed().as_secs_f64();
+                    skip_until = i + 12;
+                    continue;
+                }
             }
             if fast && i + 5 < self.g.nodes.len() {
                 let v = &self.g.nodes[i..i + 6];
@@ -2096,4 +2290,117 @@ fn average_pool_omitted_ceil_is_exact_floor() {
     let y = pool(&a, &n).unwrap();
     assert_eq!(y.dims, [1, 1, 1, 1]);
     assert_eq!(&*y.x, &[2.]);
+}
+
+#[cfg(test)]
+mod affine_exact_tests {
+    use super::*;
+    fn scalar(v: f32) -> V {
+        V::new(vec![1], vec![v]).unwrap()
+    }
+    #[test]
+    fn affine_matches_unfused_bits_for_channel_and_scalar_bias() {
+        let a = V::new(
+            vec![1, 3, 2, 4],
+            (0..24).map(|i| ((i * 73 % 47) as f32 - 23.) / 7.).collect(),
+        )
+        .unwrap();
+        for b in [
+            scalar(-0.),
+            V::new(vec![1, 3, 1, 1], vec![0.5, -0., -0.25]).unwrap(),
+        ] {
+            for (s1, b1, alpha, beta, s2, b2) in [
+                (1.1, -0.22, 0.16666667, 0.5, 0.75, -0.),
+                (-1., 0., 0.25, 0.7, -0., 0.1),
+                (0., -0., 0.16666667, 0.5, 1., 0.),
+            ] {
+                let y = binary(&a, &b, |x, y| x + y).unwrap();
+                let y = binary(&scalar(s1), &y, |x, y| x * y).unwrap();
+                let y = binary(&y, &scalar(b1), |x, y| x + y).unwrap();
+                let h = unary(&y, |x| (alpha * x + beta).clamp(0., 1.)).unwrap();
+                let y = binary(&h, &y, |x, y| x * y).unwrap();
+                let y = binary(&scalar(s2), &y, |x, y| x * y).unwrap();
+                let y = binary(&y, &scalar(b2), |x, y| x + y).unwrap();
+                let got = affine_hswish_kernel(&a, &b, s1, b1, alpha, beta, s2, b2)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(got.dims, y.dims);
+                assert_eq!(
+                    got.x.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                    y.x.iter().map(|x| x.to_bits()).collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+    #[test]
+    fn affine_refuses_intermediate_nonfinite_and_unsupported_shapes() {
+        let a = V::new(vec![1, 1, 1, 2], vec![f32::MAX, 1.]).unwrap();
+        assert!(
+            affine_hswish_kernel(&a, &scalar(0.), 2., 0., 0.16666667, 0.5, 0., 0.)
+                .unwrap()
+                .is_none()
+        );
+        assert!(binary(&scalar(2.), &a, |x, y| x * y).is_err());
+        let unit = V::new(vec![1, 1, 1, 1], vec![1.]).unwrap();
+        assert!(
+            affine_hswish_kernel(&unit, &scalar(0.), 1., 0., 0.16666667, 0.5, 1., 0.)
+                .unwrap()
+                .is_none()
+        );
+        let wrong = V::new(vec![2], vec![1., 2.]).unwrap();
+        assert!(
+            affine_hswish_kernel(&a, &wrong, 1., 0., 0.16666667, 0.5, 1., 0.)
+                .unwrap()
+                .is_none()
+        );
+    }
+    #[test]
+    fn graph_fanout_and_operand_mutations_refuse_fusion() {
+        let names = [
+            ("Add", vec!["x", "bias"], "o0"),
+            ("Identity", vec!["o0"], "o1"),
+            ("Mul", vec!["s1", "o1"], "o2"),
+            ("Identity", vec!["o2"], "o3"),
+            ("Add", vec!["o3", "b1"], "o4"),
+            ("Identity", vec!["o4"], "o5"),
+            ("HardSigmoid", vec!["o5"], "o6"),
+            ("Mul", vec!["o6", "o5"], "o7"),
+            ("Mul", vec!["s2", "o7"], "o8"),
+            ("Identity", vec!["o8"], "o9"),
+            ("Add", vec!["o9", "b2"], "o10"),
+            ("Identity", vec!["o10"], "o11"),
+        ];
+        let mut nodes: Vec<_> = names
+            .into_iter()
+            .enumerate()
+            .map(|(i, (op, inputs, out))| Node {
+                name: "",
+                op,
+                domain: "",
+                inputs,
+                outputs: vec![out],
+                attrs: if i == 6 {
+                    BTreeMap::from([
+                        ("alpha", Attr::Float(0.16666667)),
+                        ("beta", Attr::Float(0.5)),
+                    ])
+                } else {
+                    BTreeMap::new()
+                },
+            })
+            .collect();
+        let mut uses = BTreeMap::new();
+        for n in &nodes {
+            for &i in &n.inputs {
+                *uses.entry(i).or_insert(0) += 1;
+            }
+        }
+        let vals = BTreeMap::new();
+        assert!(affine_hswish_shape(&nodes, &uses, &vals));
+        uses.insert("o5", 3);
+        assert!(!affine_hswish_shape(&nodes, &uses, &vals));
+        uses.insert("o5", 2);
+        nodes[7].inputs.swap(0, 1);
+        assert!(!affine_hswish_shape(&nodes, &uses, &vals));
+    }
 }

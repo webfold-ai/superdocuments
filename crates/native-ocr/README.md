@@ -69,3 +69,43 @@ These four recognition sets had exact native/ORT decoded-string parity (71/71 li
 Three full source page detection maps (1,935,360 pixels each model): Medium max abs difference 3.8981e-5, max RMS 1.297e-6, one threshold disagreement at 0.2 and zero at 0.45/0.5; Small max abs 2.9027e-5, max RMS 1.049e-6 and zero disagreements at all three thresholds. Native inference totals Medium 10.060s, Small 2.664s; ORT Medium 3.130s, Small .856s. These are map-level comparisons, **not box mAP, Hmean or complete OCR accuracy**. Native threshold differences are reported, not silently corrected.
 
 Native test gate: 36/36 library, 33/33 CLI included signed constants/identity, legacy Slice, omitted pool default, bounded spatial tile parity and exact identity mismatch rejection. The new source does not modify current default scheduling, add an external inference dependency, or ship weights.
+
+### Experimental exact learned affine / HardSwish lowering
+
+Set `OCR_FUSED_AFFINE_HSWISH=1` to opt in. The current default is unchanged.
+This lowers a specific repeated admitted source-graph pattern (channel bias,
+learned scalar affine, HardSigmoid/product, learned scalar affine and identity
+edges). It matches exact node edges, operator/input order, attrs, shapes and
+internal consumer counts. Shared/escaping intermediate nodes, unknown
+shapes, one-element rank-changing broadcast, unsupported constants, or inputs
+outside a model-independent finite numeric bound fall back to the original
+graph. There is no coefficient folding, float reassociation, quantization or
+model-weight change. Each scalar operation uses its original f32 order.
+The existing Apeiron convolution/linear kernels and Wirefold model admission
+remain unchanged.
+
+Executed native Rust tests: 39/39 pass, including exact unfused float bits,
+intermediate overflow fallback, unsupported shape, scalar-rank change, and
+graph fanout/operand-order mutations. One existing actual Cyrillic recognizer
+(checkpoint SHA `5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5`)
+on 20 distinct line crops from one public source rendered at two DPIs, same preprocessing,
+same one-core runner: 40/40 **full output logits** bit-identical and 40/40 exact
+decoded outputs with opt-in on vs off; no data/weights committed. The inputs
+are two views of the same source lines, not 40 independent originals. Native
+graph profile sees 28 fused blocks in each crop. Model preparations, native
+crop inference, and process wall time are distinct boundaries. Two alternating
+clean one-core runs per condition on the shared host:
+
+| View (20 source lines) | Baseline mean native crop duration | Fused mean native crop duration | Ratio | Baseline mean process wall | Fused mean process wall |
+|---|---:|---:|---:|---:|---:|
+| 100 DPI | 5.2454 s | 3.6864 s | 1.42× | 5.3459 s | 3.8962 s |
+| 200 DPI | 5.8997 s | 3.7631 s | 1.57× | 5.9751 s | 3.8366 s |
+
+Crop duration includes resize/normalization, native graph and CTC; excludes
+source PDF rasterization, detection/box assembly, model preparation and
+process startup. RSS 67,424–69,032 KiB with fusion, 68,036–68,952 KiB without,
+not a material memory reduction. The fused mean per-line duration is about
+184–188 ms on these long printed lines; this does **not** establish 5 ms OCR,
+full page latency, generalized accuracy or improvement on other tiers. Do not
+enable automatically before other declared model tiers, scripts, input geometry
+and independent corpora are qualified. No external inference dependency.
