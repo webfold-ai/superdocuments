@@ -1564,12 +1564,32 @@ impl Document {
     }
 
     fn markdown_pages_inner(&self, seed: Option<&super::RegionSeed>) -> Vec<String> {
+        self.prepare_layout().markdown_pages(seed)
+    }
+
+    /// Prepare immutable page lines and ruling geometry once for multiple projections.
+    /// The borrow binds the prepared data to this exact in-memory Document revision;
+    /// there is no cross-document identity claim or persistent cache.
+    pub(crate) fn prepare_layout(&self) -> PreparedLayout<'_> {
+        PreparedLayout {
+            _document: self,
+            pages: self.page_data(),
+        }
+    }
+}
+
+pub(crate) struct PreparedLayout<'doc> {
+    _document: &'doc Document,
+    pages: PageData,
+}
+impl PreparedLayout<'_> {
+    pub(crate) fn markdown_pages(&self, seed: Option<&super::RegionSeed>) -> Vec<String> {
         let mut pages_out = Vec::new();
-        let pdata = self.page_data();
+        let pdata = &self.pages;
         // The body font size = the char-weighted modal size (the THRONE of the size histogram); headings
         // are the off-throne lines, OR bold / section-numbered same-size lines.
         let mut hist: Table<i64, i64> = Table::new();
-        for (lines, _) in &pdata {
+        for (lines, _) in pdata {
             for l in lines {
                 if l.size > 0.0 {
                     hist.add((l.size * 2.0).round() as i64, l.text.chars().count() as i64);
@@ -1581,7 +1601,7 @@ impl Document {
             .max_by_key(|(_, c)| **c)
             .map(|(k, _)| *k as f64 / 2.0)
             .unwrap_or(0.0);
-        for (lines, (h, v)) in &pdata {
+        for (lines, (h, v)) in pdata {
             // generate candidates, then GATE by the seed (if given) or the geometric hand-read.
             let mut cands: Vec<Cand> = table_candidates(lines, h, v)
                 .into_iter()
@@ -1607,7 +1627,9 @@ impl Document {
         }
         pages_out
     }
+}
 
+impl Document {
     /// Per page: the laid-out lines (document = reading order) + the drawn ruling lines. The shared
     /// prepare for markdown / training.
     fn page_data(&self) -> PageData {
@@ -1697,8 +1719,13 @@ impl Document {
     /// box layout the structure read (the `Web.sweep` edge-read) operates on. This is pdffold's
     /// content-stream lift exposed for the structure fold: the geometry is already here, no pixels.
     pub fn page_boxes(&self) -> Vec<Vec<(String, f64, f64, f64)>> {
+        self.prepare_layout().page_boxes()
+    }
+}
+impl PreparedLayout<'_> {
+    pub(crate) fn page_boxes(&self) -> Vec<Vec<(String, f64, f64, f64)>> {
         let mut out = Vec::new();
-        for (lines, _) in &self.page_data() {
+        for (lines, _) in &self.pages {
             let mut boxes = Vec::new();
             for l in lines {
                 for (si, &(x0, x1, soff, _)) in l.segs.iter().enumerate() {
@@ -1713,7 +1740,9 @@ impl Document {
         }
         out
     }
+}
 
+impl Document {
     /// Diagnostic: per page, the clustered horizontal-rule y's and vertical-rule x's (the drawn grid).
     pub fn rule_dump(&self) -> Vec<(Vec<f64>, Vec<f64>)> {
         let mut out = Vec::new();
@@ -3291,5 +3320,22 @@ mod preparation_tests {
         assert_eq!(doc.page_content(&page, &mut cache).as_slice(), b"BT\nET\n");
         page.put("Contents".into(), Object::Ref(1, 1));
         assert!(doc.page_content(&page, &mut cache).is_empty());
+    }
+}
+#[cfg(test)]
+mod prepared_layout_tests {
+    use super::*;
+    #[test]
+    fn prepared_layout_matches_separate_projections_for_existing_fixtures() {
+        for name in ["reportlab-invoice.pdf", "borderless-table.pdf"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name);
+            let bytes = std::fs::read(path).unwrap();
+            let doc = Document::parse(&bytes).unwrap();
+            let prepared = doc.prepare_layout();
+            assert_eq!(prepared.page_boxes(), doc.page_boxes());
+            assert_eq!(prepared.markdown_pages(None), doc.markdown_pages());
+        }
     }
 }
