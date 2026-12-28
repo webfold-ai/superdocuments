@@ -60,8 +60,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(String::as_str)
         .ok_or("mode: stream|legacy|slice")?;
     let count: u64 = args.get(2).ok_or("row count")?.parse()?;
-    if count > 1_000_000 {
-        return Err("synthetic benchmark row count limited to one million".into());
+    let ceiling = if mode == "stream" {
+        20_000_000
+    } else {
+        1_000_000
+    };
+    if count > ceiling {
+        return Err("synthetic benchmark row count exceeds mode quota".into());
     }
     let source_bytes = count
         .checked_mul(ROW.len() as u64)
@@ -140,6 +145,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     } else {
         return Err("mode: stream|legacy|slice".into());
+    }
+    // Linux process peak (includes runtime, generated input, and output buffers).
+    // On other systems use the platform's equivalent RSS measurement.
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        if let Some(line) = status.lines().find(|line| line.starts_with("VmHWM:")) {
+            println!("{}", line);
+        }
     }
     Ok(())
 }

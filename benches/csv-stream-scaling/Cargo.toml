@@ -1,0 +1,19 @@
+# Isolated CSV kernel/renderer scale harness; no copied runtime sources.
+[workspace]
+
+[package]
+name = "superdocuments-csv-isolated"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "superdocuments"
+
+[dependencies]
+sha2 = "=0.11.3"
+
+[[example]]
+name = "csv_stream_scale"
+path = "../../examples/csv_stream_scale.rs"
+

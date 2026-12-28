@@ -39,3 +39,29 @@ cargo run --release --locked --example csv_stream_scale -- slice 100000
 
 The `stream` arm is one sequential source read including SHA-256, exact row provenance checks, and no Markdown serialization. The `legacy` and `slice` arms both generate an immutable byte slice, produce identical Markdown and hash output. Separate these boundaries when comparing throughput; CSV support is not proof of unbounded PDF, archive, workbook, or OCR ingestion. Existing format/service safety limits remain in force.
 
+
+## Executed scaling evidence
+
+The exact locked library suite passed 558 tests on the implementation, including the 4,096 deterministic legacy/stream parser parity cases (512 sampled cache comparisons), raw-byte provenance, malformed UTF-8/quotes, widths, all quotas and verified source conflict refusal. Existing PDF/OCR and archive tests were included. The full-crate optimized example build was stopped to avoid exhausting a shared executor's temporary disk. The small `benches/csv-stream-scaling` Rust harness instead compiles the actual owning `csv_stream.rs` and the exact CSV parser/renderer functions extracted at build time from `document.rs`, with only the CSV dispatch wrapper. It uses the same locked SHA-256 dependency. This is a kernel/renderer benchmark, not a whole-service optimized release benchmark.
+
+Reproduce that bounded build:
+
+```sh
+cargo run --manifest-path benches/csv-stream-scaling/Cargo.toml --release --locked --example csv_stream_scale -- stream 20000000
+cargo run --manifest-path benches/csv-stream-scaling/Cargo.toml --release --locked --example csv_stream_scale -- legacy 1000000
+cargo run --manifest-path benches/csv-stream-scaling/Cargo.toml --release --locked --example csv_stream_scale -- slice 1000000
+```
+
+Three runs per arm/size, medians shown; Linux process VmHWM (peak KiB), shared executor, elapsed excludes synthetic generator preparation. The row-stream arm includes reading, parsing, hashing and verifying exact row indexes, raw ranges and values; it produces no Markdown. Equivalent Markdown arms include renderer and output SHA-256; legacy materializes output and row collection, slice renders to a hash sink from an already resident immutable input.
+
+| Rows | Input bytes | Row stream ms / peak KiB | Legacy Markdown ms / peak KiB | Two-pass Markdown ms / peak KiB |
+|---:|---:|---:|---:|---:|
+| 1,000 | 23,000 | 0.289 / 1,236 | 0.244 / 1,348 | 0.403 / 1,204 |
+| 100,000 | 2,300,000 | 21.995 / 1,236 | 31.227 / 31,004 | 44.987 / 3,252 |
+| 1,000,000 | 23,000,000 | 236.689 / 1,236 | 517.103 / 299,916 | 491.144 / 23,468 |
+| 20,000,000 (virtual stream only) | 460,000,000 | 6,024.833 / 1,232 | not run | not run |
+
+All source hashes and equivalent Markdown output hashes matched across repeats and across exact renderer arms. One million-row Markdown memory dropped 12.78×; 100,000-row memory dropped 9.53×. The two-pass renderer is slower at 100,000 rows; the noisy million-row sample does **not** establish a speed improvement. The one-pass reader reached about 4.23 million rows/s at one million rows and 3.32 million rows/s at 20 million, with bounded resident memory. The 20-million-row test uses explicit caller quotas (460 MB input and 60 million physical cells), not a disabled limit, and creates no persisted dataset. All measured input rows have three fields. Wider/ragged inputs are covered by correctness tests, not these throughput measurements.
+
+Raw synthetic measurements are in `benches/csv-stream-scaling/measurements.tsv`. Full-format release benchmark remains unqualified; this is not evidence of arbitrary-sized PDFs, scanned-page OCR, cross-tenant persistence, or durable resumable import.
+
