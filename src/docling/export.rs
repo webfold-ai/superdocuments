@@ -621,18 +621,42 @@ fn ast_table(table: &crate::ast::Table) -> TableData {
         .chain(table.rows.iter())
         .map(Vec::as_slice)
         .collect();
-    let num_rows = all_rows.len();
-    let num_cols = all_rows
-        .iter()
-        .map(|row| row.iter().map(|c| c.colspan.max(1)).sum::<usize>())
-        .max()
-        .unwrap_or(0);
+    // Active non-overlapping intervals are the already occupied columns of
+    // preceding rowspans. Keep a sparse set, not a dense rows×columns grid;
+    // consume each interval at most once while placing a row's ordered cells.
+    let mut num_rows = all_rows.len();
+    let mut num_cols = 0;
+    let mut active: Vec<(usize, usize, usize)> = Vec::new();
     let mut cells = Vec::new();
     for (r, row) in all_rows.iter().enumerate() {
+        active.retain(|&(_, _, until)| until > r);
+        active.sort_unstable_by_key(|&(start, _, _)| start);
         let mut col = 0usize;
+        let mut cursor = 0;
+        let mut future = Vec::new();
         for cell in *row {
             let colspan = cell.colspan.max(1);
             let rowspan = cell.rowspan.max(1);
+            // Find the first contiguous gap wide enough for this cell.
+            while cursor < active.len() {
+                let (start, end, _) = active[cursor];
+                if end <= col {
+                    cursor += 1;
+                    continue;
+                }
+                if start >= col.saturating_add(colspan) {
+                    break;
+                }
+                col = end;
+                cursor += 1;
+            }
+            let end_col = col.saturating_add(colspan);
+            let end_row = r.saturating_add(rowspan);
+            num_cols = num_cols.max(end_col);
+            num_rows = num_rows.max(end_row);
+            if rowspan > 1 {
+                future.push((col, end_col, end_row));
+            }
             let text = cell
                 .blocks
                 .iter()
@@ -645,9 +669,9 @@ fn ast_table(table: &crate::ast::Table) -> TableData {
                 .join("\n");
             let tc = TableCell {
                 start_row_offset_idx: r as i64,
-                end_row_offset_idx: (r + rowspan) as i64,
+                end_row_offset_idx: end_row as i64,
                 start_col_offset_idx: col as i64,
-                end_col_offset_idx: (col + colspan) as i64,
+                end_col_offset_idx: end_col as i64,
                 text,
                 col_span: Some(colspan as i64),
                 row_span: Some(rowspan as i64),
@@ -656,8 +680,9 @@ fn ast_table(table: &crate::ast::Table) -> TableData {
                 ..Default::default()
             };
             cells.push(serde_json::to_value(tc).unwrap());
-            col += colspan;
+            col = end_col;
         }
+        active.extend(future);
     }
     TableData {
         num_rows: Some(num_rows as i64),
@@ -1170,4 +1195,108 @@ fn escape_doctag(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+#[cfg(test)]
+mod ast_table_occupancy_tests {
+    use super::*;
+    fn cell(text: &str, colspan: usize, rowspan: usize) -> crate::ast::Cell {
+        crate::ast::Cell {
+            blocks: vec![crate::ast::Block::Plain(vec![crate::ast::Inline::Text(
+                text.to_owned(),
+            )])],
+            colspan,
+            rowspan,
+        }
+    }
+    fn assert_geometry(data: &TableData, expected: &[(&str, i64, i64, i64, i64)]) {
+        let cells: Vec<TableCell> = data
+            .table_cells
+            .as_ref()
+            .unwrap()
+            .iter()
+            .cloned()
+            .map(|v| serde_json::from_value(v).unwrap())
+            .collect();
+        let actual: Vec<_> = cells
+            .iter()
+            .map(|c| {
+                (
+                    c.text.as_str(),
+                    c.start_row_offset_idx,
+                    c.end_row_offset_idx,
+                    c.start_col_offset_idx,
+                    c.end_col_offset_idx,
+                )
+            })
+            .collect();
+        assert_eq!(actual, expected);
+        let mut occupied = std::collections::BTreeSet::new();
+        for c in &cells {
+            for r in c.start_row_offset_idx..c.end_row_offset_idx {
+                for col in c.start_col_offset_idx..c.end_col_offset_idx {
+                    assert!(occupied.insert((r, col)));
+                }
+            }
+        }
+    }
+    #[test]
+    fn rowspan_reserves_columns_in_short_following_rows() {
+        let t = crate::ast::Table {
+            head: vec![vec![cell("Merged header", 2, 2), cell("C", 1, 1)]],
+            rows: vec![
+                vec![cell("D", 1, 1)],
+                vec![cell("E", 1, 1), cell("F", 2, 1)],
+            ],
+            ..Default::default()
+        };
+        let d = ast_table(&t);
+        assert_eq!((d.num_rows, d.num_cols), (Some(3), Some(3)));
+        assert_geometry(
+            &d,
+            &[
+                ("Merged header", 0, 2, 0, 2),
+                ("C", 0, 1, 2, 3),
+                ("D", 1, 2, 2, 3),
+                ("E", 2, 3, 0, 1),
+                ("F", 2, 3, 1, 3),
+            ],
+        );
+    }
+    #[test]
+    fn staggered_active_intervals_and_colspan_find_contiguous_slots() {
+        let mut multiline = cell("first", 2, 1);
+        multiline
+            .blocks
+            .push(crate::ast::Block::Plain(vec![crate::ast::Inline::Text(
+                "second".into(),
+            )]));
+        let t = crate::ast::Table {
+            rows: vec![
+                vec![
+                    cell("A", 1, 1),
+                    cell("B", 1, 2),
+                    cell("C", 1, 1),
+                    cell("D", 1, 3),
+                ],
+                vec![multiline],
+                vec![cell("E", 3, 1), cell("F", 1, 1)],
+            ],
+            ..Default::default()
+        };
+        let d = ast_table(&t);
+        assert_eq!((d.num_rows, d.num_cols), (Some(3), Some(6)));
+        assert_geometry(
+            &d,
+            &[
+                ("A", 0, 1, 0, 1),
+                ("B", 0, 2, 1, 2),
+                ("C", 0, 1, 2, 3),
+                ("D", 0, 3, 3, 4),
+                ("first\nsecond", 1, 2, 4, 6),
+                ("E", 2, 3, 0, 3),
+                ("F", 2, 3, 4, 5),
+            ],
+        );
+    }
 }

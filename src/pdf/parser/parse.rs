@@ -1157,15 +1157,127 @@ fn ruled_candidates(lines: &[Line], h: &[(f64, f64, f64)], v: &[(f64, f64, f64)]
     out
 }
 
+/// Locate a band in the existing ordered geometric grid. The boundary tolerance
+/// and earlier-band tie behavior are the previous renderer's, but lookup is logarithmic.
+fn grid_row(rowys: &[f64], y: f64) -> Option<usize> {
+    let r = rowys[1..].partition_point(|bottom| y < *bottom - 2.0);
+    (r + 1 < rowys.len() && y <= rowys[r] + 2.0).then_some(r)
+}
+fn grid_col(colxs: &[f64], x: f64) -> Option<usize> {
+    let c = colxs[1..].partition_point(|right| x >= *right + 2.0);
+    (c + 1 < colxs.len() && x >= colxs[c] - 2.0).then_some(c)
+}
+
+/// Each source text fragment is assigned to at most one accepted candidate in
+/// two dimensions; ambiguous fragments remain ordinary text rather than being
+/// copied or discarded. Source byte ranges and geometry survive splits. A line
+/// with no ownership transition stays borrowed, as does an invalid/unknown line.
+fn own_table_fragments<'a>(
+    lines: &'a [Line],
+    cands: &[Cand],
+) -> (
+    Vec<std::borrow::Cow<'a, Line>>,
+    Vec<Option<usize>>,
+    Vec<Vec<usize>>,
+) {
+    use std::borrow::Cow;
+    let mut output = Vec::with_capacity(lines.len());
+    let mut owners = Vec::with_capacity(lines.len());
+    let mut groups = vec![Vec::new(); cands.len()];
+    let valid: Vec<_> = cands
+        .iter()
+        .map(|c| {
+            c.rowys.len() >= 2
+                && c.colxs.len() >= 2
+                && c.rowys.iter().chain(c.colxs.iter()).all(|x| x.is_finite())
+                && c.rowys.windows(2).all(|v| v[0] > v[1])
+                && c.colxs.windows(2).all(|v| v[0] < v[1])
+        })
+        .collect();
+    let mut push = |line, owner: Option<usize>| {
+        if let Some(i) = owner {
+            groups[i].push(output.len());
+        }
+        owners.push(owner);
+        output.push(line);
+    };
+    for l in lines {
+        if cands.is_empty()
+            || l.text.starts_with('\u{0}')
+            || l.segs.is_empty()
+            || !l.y.is_finite()
+            || l.segs[0].2 != 0
+            || l.segs.iter().any(|(x0, x1, offset, _)| {
+                !x0.is_finite() || !x1.is_finite() || !l.text.is_char_boundary(*offset)
+            })
+            || !l.segs.windows(2).all(|s| s[0].2 <= s[1].2)
+        {
+            push(Cow::Borrowed(l), None);
+            continue;
+        }
+        let owner = |x| {
+            let mut hits = cands.iter().enumerate().filter(|(ci, c)| {
+                valid[*ci] && grid_row(&c.rowys, l.y).is_some() && grid_col(&c.colxs, x).is_some()
+            });
+            let i = hits.next().map(|(ci, _)| ci);
+            if hits.next().is_some() {
+                None
+            } else {
+                i
+            }
+        };
+        let choices: Vec<_> = l.segs.iter().map(|s| owner(s.0)).collect();
+        if choices.iter().all(|&v| v == choices[0]) {
+            push(Cow::Borrowed(l), choices[0]);
+            continue;
+        }
+        // Only split contiguous fragments when the owner changes. Each byte of
+        // the input is represented once; no guessed content or reordering.
+        let mut start = 0;
+        while start < choices.len() {
+            let mut end = start + 1;
+            while end < choices.len() && choices[end] == choices[start] {
+                end += 1;
+            }
+            let lo = l.segs[start].2;
+            let hi = l.segs.get(end).map_or(l.text.len(), |s| s.2);
+            let text = l.text[lo..hi].to_owned();
+            if !text.is_empty() {
+                let segs = l.segs[start..end]
+                    .iter()
+                    .map(|&(x0, x1, off, bold)| (x0, x1, off - lo, bold))
+                    .collect();
+                push(
+                    Cow::Owned(Line {
+                        text,
+                        size: l.size,
+                        bold: l.bold,
+                        y: l.y,
+                        segs,
+                    }),
+                    choices[start],
+                );
+            }
+            start = end;
+        }
+    }
+    (output, owners, groups)
+}
+
 /// Emit the lines that fall inside a drawn grid as an HTML `<table>`: each text fragment is placed in
 /// the cell whose row-band (between horizontal rules) holds its y and whose column-band (between
 /// vertical rules) holds its x. The structure comes from the rules, the content from the text.
-fn emit_grid_table(out: &mut String, lines: &[Line], rowys: &[f64], colxs: &[f64]) {
+fn emit_grid_table<'a>(
+    out: &mut String,
+    lines: impl Iterator<Item = &'a Line>,
+    rowys: &[f64],
+    colxs: &[f64],
+) {
     let (nr, nc) = (rowys.len() - 1, colxs.len() - 1);
     let mut cells = vec![vec![String::new(); nc]; nr];
     let mut maxx = vec![vec![f64::MIN; nc]; nr]; // per-cell rightmost text edge → colspan
     for l in lines {
-        let r = (0..nr).find(|&r| l.y <= rowys[r] + 2.0 && l.y >= rowys[r + 1] - 2.0);
+        let r = grid_row(rowys, l.y);
         let Some(r) = r else { continue };
         for (si, &(sx, sex, soff, _)) in l.segs.iter().enumerate() {
             let send = l.segs.get(si + 1).map(|s| s.2).unwrap_or(l.text.len());
@@ -1173,9 +1285,11 @@ fn emit_grid_table(out: &mut String, lines: &[Line], rowys: &[f64], colxs: &[f64
             if txt.is_empty() {
                 continue;
             }
-            let c = (0..nc)
-                .find(|&c| sx >= colxs[c] - 2.0 && sx < colxs[c + 1] + 2.0)
-                .unwrap_or(0);
+            // Ownership checked the same grid bounds before this renderer.
+            // An out-of-grid fragment must never be invented as column zero.
+            let Some(c) = grid_col(colxs, sx) else {
+                continue;
+            };
             if !cells[r][c].is_empty() {
                 cells[r][c].push(' ');
             }
@@ -1280,38 +1394,29 @@ fn featurize(s: &RegionStats) -> u64 {
         | ((s.ruled as u64) << 15)
 }
 
-/// Emit one page's lines, with the already-gated table candidates inserted at their positions: a line
-/// inside a candidate's y-span is consumed into its `<table>`; everything else is heading / image / body.
-fn emit_lines(out: &mut String, lines: &[Line], cands: &[Cand], body: f64) {
+/// Emit one page in source reading order. Accepted tables consume their
+/// own source fragments once; adjacent prose/tables do not share a y-only owner.
+fn emit_lines(out: &mut String, source: &[Line], cands: &[Cand], body: f64) {
+    let (lines, owners, groups) = own_table_fragments(source, cands);
     let mut emitted = vec![false; cands.len()];
-    let geo = line_geometry(lines);
+    let geo = line_geometry(&lines);
     let mut cur: Option<Para> = None;
     let mut i = 0;
     while i < lines.len() {
         let l = &lines[i];
-        // a line inside the span of a table already written is in that table (`emit_grid_table` takes
-        // every line of the span, not only those that follow the first one)
-        if cands
-            .iter()
-            .enumerate()
-            .any(|(ci, c)| emitted[ci] && l.y <= c.ytop + 2.0 && l.y >= c.ybot - 2.0)
-        {
-            i += 1;
-            continue;
-        }
-        let hit = cands
-            .iter()
-            .enumerate()
-            .find(|(ci, c)| !emitted[*ci] && l.y <= c.ytop + 2.0 && l.y >= c.ybot - 2.0)
-            .map(|(ci, _)| ci);
-        if let Some(ci) = hit {
-            let c = &cands[ci];
-            flush_paragraph(out, &mut cur);
-            emit_grid_table(out, lines, &c.rowys, &c.colxs);
-            emitted[ci] = true;
-            while i < lines.len() && lines[i].y <= c.ytop + 2.0 && lines[i].y >= c.ybot - 2.0 {
-                i += 1;
+        if let Some(ci) = owners[i] {
+            if !emitted[ci] {
+                let c = &cands[ci];
+                flush_paragraph(out, &mut cur);
+                emit_grid_table(
+                    out,
+                    groups[ci].iter().map(|&j| lines[j].as_ref()),
+                    &c.rowys,
+                    &c.colxs,
+                );
+                emitted[ci] = true;
             }
+            i += 1;
             continue;
         }
         if let Some(obj) = l.text.strip_prefix('\u{0}') {
@@ -1327,20 +1432,10 @@ fn emit_lines(out: &mut String, lines: &[Line], cands: &[Cand], body: f64) {
             cells.len() >= 2 && cells.last().is_some_and(|c| is_page_number(c.2))
         };
         let heading = is_heading(&l.text, l.size, l.bold, body) && !contents_entry;
-        let in_table_next = |n: &Line| {
-            cands
-                .iter()
-                .enumerate()
-                .any(|(ci, c)| !emitted[ci] && n.y <= c.ytop + 2.0 && n.y >= c.ybot - 2.0)
-        };
         // Lines of one paragraph (or one wrapped heading) are joined into one line of text. A word broken at
         // a line end (`compari-` / `son`) is one word: the hyphen is dropped and the next line continues it.
         let joined = match &mut cur {
-            Some(c)
-                if c.heading == heading
-                    && !in_table_next(l)
-                    && continues_paragraph(c, lines, i, &geo, heading) =>
-            {
+            Some(c) if c.heading == heading && continues_paragraph(c, &lines, i, &geo, heading) => {
                 if c.text.ends_with('-')
                     && c.text[..c.text.len() - 1].ends_with(|ch: char| ch.is_alphabetic())
                     && l.text.starts_with(|ch: char| ch.is_lowercase())
@@ -1400,7 +1495,7 @@ struct Geo {
     col_right: f64,
 }
 
-fn line_geometry(lines: &[Line]) -> Vec<Geo> {
+fn line_geometry(lines: &[std::borrow::Cow<'_, Line>]) -> Vec<Geo> {
     let mut g: Vec<Geo> = lines
         .iter()
         .map(|l| Geo {
@@ -1431,7 +1526,13 @@ fn line_geometry(lines: &[Line]) -> Vec<Geo> {
 /// baseline about one leading down, a similar size; and for body text, the previous line either ran to the
 /// column's right edge or did not end a sentence (ragged-right text wraps short), and the new line is not
 /// a list item or a fresh indented paragraph after a finished sentence.
-fn continues_paragraph(cur: &Para, lines: &[Line], i: usize, geo: &[Geo], heading: bool) -> bool {
+fn continues_paragraph(
+    cur: &Para,
+    lines: &[std::borrow::Cow<'_, Line>],
+    i: usize,
+    geo: &[Geo],
+    heading: bool,
+) -> bool {
     let p = cur.last;
     let (pl, l) = (&lines[p], &lines[i]);
     if p + 1 != i || l.text.starts_with('\u{0}') || pl.text.starts_with('\u{0}') {
@@ -1923,6 +2024,7 @@ impl ContentCache {
 /// One laid-out line — the joined text plus its font signals AND its **segments**: each positioned run
 /// `(x, byte-offset into `text`)`. The segments are the cell candidates; a table is recovered by
 /// clustering their x-positions into columns (the geometry's grid DAG, not a parse).
+#[derive(Clone)]
 struct Line {
     text: String,
     size: f64,
@@ -3215,5 +3317,167 @@ mod review_tests {
         let mut out = String::new();
         emit_lines(&mut out, &lines, &[], 10.0);
         assert!(out.starts_with("introalpha"), "markdown: {out:?}");
+    }
+}
+
+#[cfg(test)]
+mod table_fragment_ownership_tests {
+    use super::*;
+    fn line(y: f64, fragments: &[(f64, f64, &str)]) -> Line {
+        let mut text = String::new();
+        let mut segs = Vec::new();
+        for &(x0, x1, part) in fragments {
+            segs.push((x0, x1, text.len(), false));
+            text.push_str(part);
+        }
+        Line {
+            text,
+            size: 10.,
+            bold: false,
+            y,
+            segs,
+        }
+    }
+    fn grid(left: f64, right: f64) -> Cand {
+        Cand {
+            ytop: 110.,
+            ybot: 70.,
+            rowys: vec![110., 90., 70.],
+            colxs: vec![left, (left + right) / 2., right],
+            feat: 0,
+            geo_ok: true,
+        }
+    }
+    #[test]
+    fn same_y_adjacent_tables_and_prose_own_only_their_source_fragments() {
+        let lines = vec![
+            line(
+                100.,
+                &[
+                    (10., 20., "L1 "),
+                    (60., 70., "L2 "),
+                    (130., 140., "R1 "),
+                    (180., 190., "R2 "),
+                    (250., 270., "Caption"),
+                ],
+            ),
+            line(
+                80.,
+                &[
+                    (10., 20., "L3 "),
+                    (60., 70., "L4 "),
+                    (130., 140., "R3 "),
+                    (180., 190., "R4 "),
+                    (250., 270., "Outside"),
+                ],
+            ),
+        ];
+        let mut out = String::new();
+        emit_lines(&mut out, &lines, &[grid(0., 100.), grid(120., 220.)], 10.);
+        assert_eq!(out.matches("<table>").count(), 2, "{out}");
+        let parts: Vec<_> = out.split("</table>").collect();
+        assert!(
+            parts[0].contains("<tr><td>L1</td><td>L2</td></tr>"),
+            "{out}"
+        );
+        assert!(
+            parts[0].contains("<tr><td>L3</td><td>L4</td></tr>"),
+            "{out}"
+        );
+        assert!(
+            !parts[0].contains("R1") && !parts[0].contains("Caption"),
+            "{out}"
+        );
+        assert!(
+            parts[1].contains("<tr><td>R1</td><td>R2</td></tr>"),
+            "{out}"
+        );
+        assert!(
+            parts[1].contains("<tr><td>R3</td><td>R4</td></tr>"),
+            "{out}"
+        );
+        for t in [
+            "L1", "L2", "L3", "L4", "R1", "R2", "R3", "R4", "Caption", "Outside",
+        ] {
+            assert_eq!(out.matches(t).count(), 1, "{t}: {out}");
+        }
+    }
+    #[test]
+    fn out_of_grid_and_ambiguous_fragments_remain_prose() {
+        let lines = vec![line(
+            100.,
+            &[
+                (10., 20., "A"),
+                (60., 70., "Overlap"),
+                (130., 140., "B"),
+                (250., 270., "Outside"),
+            ],
+        )];
+        let mut out = String::new();
+        emit_lines(&mut out, &lines, &[grid(0., 100.), grid(50., 200.)], 10.);
+        assert_eq!(out.matches("<table>").count(), 2, "{out}");
+        assert!(
+            !out.contains("<td>Overlap") && !out.contains("<td>Outside"),
+            "{out}"
+        );
+        for t in ["Overlap", "Outside"] {
+            assert_eq!(out.matches(t).count(), 1, "{out}");
+        }
+    }
+    #[test]
+    fn source_fragment_partition_is_lossless_and_unknown_geometry_is_borrowed() {
+        let mixed = line(
+            100.,
+            &[(10., 20., "é "), (130., 140., "Ж "), (250., 270., "外")],
+        );
+        let regular = line(80., &[(10., 20., "single")]);
+        let mut invalid = line(80., &[(10., 20., "é"), (60., 70., "wrong")]);
+        invalid.segs[1].2 = 1; // byte inside é; retain source whole, don't guess.
+        let lines = vec![mixed, regular, invalid];
+        let (fragments, owners, groups) =
+            own_table_fragments(&lines, &[grid(0., 100.), grid(120., 220.)]);
+        assert_eq!(
+            fragments
+                .iter()
+                .map(|x| x.text.as_str())
+                .collect::<String>(),
+            lines.iter().map(|x| x.text.as_str()).collect::<String>()
+        );
+        assert_eq!(owners, [Some(0), Some(1), None, Some(0), None]);
+        assert_eq!(groups, [vec![0, 3], vec![1]]);
+        assert!(matches!(fragments[3], std::borrow::Cow::Borrowed(_)));
+        assert!(matches!(fragments[4], std::borrow::Cow::Borrowed(_)));
+        assert_eq!(fragments[1].segs[0].2, 0);
+    }
+    #[test]
+    fn binary_band_lookup_preserves_geometric_ties() {
+        let ys = [110., 90., 70., 50.];
+        let xs = [0., 25., 50., 55., 100.];
+        for k in -100..=500 {
+            let p = f64::from(k) / 4.;
+            assert_eq!(
+                grid_row(&ys, p),
+                (0..ys.len() - 1).find(|&r| p <= ys[r] + 2. && p >= ys[r + 1] - 2.)
+            );
+            assert_eq!(
+                grid_col(&xs, p),
+                (0..xs.len() - 1).find(|&c| p >= xs[c] - 2. && p < xs[c + 1] + 2.)
+            );
+        }
+    }
+    #[test]
+    fn multiline_cell_preserves_content_and_html_escape() {
+        let lines = vec![
+            line(105., &[(10., 25., "alpha & "), (60., 70., "beta")]),
+            line(100., &[(10., 30., "gamma <delta>")]),
+            line(80., &[(10., 20., "x"), (60., 70., "y")]),
+        ];
+        let mut out = String::new();
+        emit_lines(&mut out, &lines, &[grid(0., 100.)], 10.);
+        assert!(
+            out.contains("<td>alpha &amp; gamma &lt;delta&gt;</td><td>beta</td>"),
+            "{out}"
+        );
+        assert!(out.contains("<td>x</td><td>y</td>"), "{out}");
     }
 }
