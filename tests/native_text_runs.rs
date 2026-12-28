@@ -122,3 +122,54 @@ fn capture_budgets_and_invalid_page_refuse() {
         Err(NativeTextRunError::Budget)
     );
 }
+
+#[test]
+fn graph_envelope_retains_source_identity_and_unlocated_runs() {
+    use superdocuments::graph::{from_native_markdown, from_native_pdf_page_evidence};
+    let content="BT /F1 12 Tf 1 0 0 1 20 100 Tm (A) Tj /F1 7 Tf 1 0 0 1 29 100 Tm 4 Ts (1) Tj 1 1 0 1 34 100 Tm (B) Tj ET";
+    let raw = pdf(content);
+    let e = from_native_pdf_page_evidence(&raw, 1, 100, 1000).unwrap();
+    assert_eq!(e.source_sha256(), apeiron::crypto::sha256::sha256(&raw));
+    assert_eq!(e.page(), 1);
+    let doc = Document::parse(&raw).unwrap();
+    let mut before = from_native_markdown(
+        &format!("<!-- page 1 -->\n{}", doc.markdown_pages()[0]),
+        concat!("superdocuments-", env!("CARGO_PKG_VERSION")),
+    );
+    before.pages[0].width_pts = 0.;
+    before.pages[0].height_pts = 0.;
+    assert_eq!(&before, e.graph());
+    let j: serde_json::Value = serde_json::from_str(&e.to_json()).unwrap();
+    assert_eq!(j["source_page"], 1);
+    assert_eq!(j["native_text_only"], true);
+    assert_eq!(j["source_runs"][1]["text"], "1");
+    assert_eq!(j["source_runs"][1]["placement"]["baseline_y"], 104.);
+    assert!(j["source_runs"][1]["ink_bbox"].is_null());
+    assert!(j["source_runs"][1]["graph_span_ref"].is_null());
+    assert!(j["source_runs"][2]["placement"].is_null());
+    assert!(e.graph().pages[0]
+        .regions
+        .iter()
+        .all(|r| r.bbox.is_none() && r.spans.iter().all(|s| s.bbox.is_none())));
+    let other = pdf(&format!("{content}\n% different source bytes"));
+    let f = from_native_pdf_page_evidence(&other, 1, 100, 1000).unwrap();
+    assert_ne!(e.source_sha256(), f.source_sha256());
+    assert_eq!(e.source_runs(), f.source_runs());
+    assert_eq!(e.graph(), f.graph());
+}
+#[test]
+fn native_graph_envelope_refuses_unavailable_page_or_source_budget() {
+    use superdocuments::graph::{
+        from_native_pdf_page_evidence as build, NativePdfPageEvidenceError as E,
+    };
+    let raw = pdf("BT /F1 10 Tf (A) Tj (B) Tj ET");
+    assert_eq!(
+        build(&raw, 2, 10, 100),
+        Err(E::Runs(NativeTextRunError::Page))
+    );
+    assert_eq!(
+        build(&raw, 1, 1, 100),
+        Err(E::Runs(NativeTextRunError::Budget))
+    );
+    assert_eq!(build(&[], 1, 10, 100), Err(E::SourceBudget));
+}
