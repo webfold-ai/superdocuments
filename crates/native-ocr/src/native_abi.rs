@@ -114,13 +114,37 @@ pub struct AdmittedModel<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ModelKind {
     TinyDetector,
+    MediumDetector,
+    SmallDetector,
+    KoreanRecognizer,
+    CyrillicRecognizer,
+    DevanagariRecognizer,
     TinyRecognizer,
     SmallRecognizer,
+    MediumRecognizer,
     QotaRecognizer,
 }
 impl<'a> AdmittedModel<'a> {
     pub fn admit(bytes: &'a [u8], kind: ModelKind) -> Res<Self> {
         let id = match kind {
+            ModelKind::SmallDetector => {
+                "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e"
+            }
+            ModelKind::KoreanRecognizer => {
+                "92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08"
+            }
+            ModelKind::CyrillicRecognizer => {
+                "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5"
+            }
+            ModelKind::DevanagariRecognizer => {
+                "cb789212ce96c69d3e74728ae4309d179281d68cb3945d0616b67cafab41c986"
+            }
+            ModelKind::MediumDetector => {
+                "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1"
+            }
+            ModelKind::MediumRecognizer => {
+                "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"
+            }
             ModelKind::TinyDetector => {
                 "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"
             }
@@ -134,11 +158,14 @@ impl<'a> AdmittedModel<'a> {
                 "27ccd15d20a753652273a49e36b75530477687738dd503edce5f4e2b819a4d36"
             }
         };
-        if bytes.len() > 32_000_000 || hex(sha256(bytes)) != id {
+        if admit_source_bytes(bytes).as_deref() != Ok(id) {
             return Err("model identity".into());
         }
         let graph = graph(bytes)?;
-        if kind != ModelKind::TinyDetector {
+        if !matches!(
+            kind,
+            ModelKind::TinyDetector | ModelKind::SmallDetector | ModelKind::MediumDetector
+        ) {
             let last = graph.nodes.last().ok_or("recognizer graph empty")?;
             if graph.outputs.len() != 1
                 || graph.outputs[0].1.len() != 3
@@ -158,11 +185,36 @@ impl<'a> AdmittedModel<'a> {
     pub fn kind(&self) -> ModelKind {
         self.kind
     }
+    /// Select an exact explicitly supplied detector; no default model routing.
+    pub fn admit_detector(bytes: &'a [u8]) -> Res<Self> {
+        let kind = match admit_source_bytes(bytes)?.as_str() {
+            "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8" => {
+                ModelKind::TinyDetector
+            }
+            "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e" => {
+                ModelKind::SmallDetector
+            }
+            "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1" => {
+                ModelKind::MediumDetector
+            }
+            _ => return Err("detector identity".into()),
+        };
+        Self::admit(bytes, kind)
+    }
     pub fn admit_recognizer(bytes: &'a [u8]) -> Res<Self> {
-        if bytes.len() > 32_000_000 {
-            return Err("model extent".into());
-        }
-        let kind = match hex(sha256(bytes)).as_str() {
+        let kind = match admit_source_bytes(bytes)?.as_str() {
+            "92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08" => {
+                ModelKind::KoreanRecognizer
+            }
+            "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5" => {
+                ModelKind::CyrillicRecognizer
+            }
+            "cb789212ce96c69d3e74728ae4309d179281d68cb3945d0616b67cafab41c986" => {
+                ModelKind::DevanagariRecognizer
+            }
+            "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba" => {
+                ModelKind::MediumRecognizer
+            }
             "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6" => {
                 ModelKind::TinyRecognizer
             }
@@ -198,6 +250,22 @@ impl PinnedDictionary {
             ),
             ModelKind::SmallRecognizer => (
                 "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1",
+                18710,
+            ),
+            ModelKind::KoreanRecognizer => (
+                "f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998",
+                11947,
+            ),
+            ModelKind::CyrillicRecognizer => (
+                "5c76cc91fa98410178a09f498db10050d0ec1634a660053d3005ab7be581f501",
+                852,
+            ),
+            ModelKind::DevanagariRecognizer => (
+                "9bd172dd26440c8ce94d1cde5d5baea6aefdc7cf3c5c8492e0beedef656d4e54",
+                570,
+            ),
+            ModelKind::MediumRecognizer => (
+                "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129",
                 18710,
             ),
             ModelKind::QotaRecognizer => (
@@ -238,8 +306,10 @@ impl PreparedModel<'_> {
         self.identity
     }
     pub fn detector_map(&self, input: Vec<f32>, h: usize, w: usize, fast: bool) -> Res<Vec<f32>> {
-        if self.kind != ModelKind::TinyDetector
-            || h < 32
+        if !matches!(
+            self.kind,
+            ModelKind::TinyDetector | ModelKind::SmallDetector | ModelKind::MediumDetector
+        ) || h < 32
             || w < 32
             || h % 32 != 0
             || w % 32 != 0
@@ -264,7 +334,11 @@ impl PreparedModel<'_> {
         dict: &PinnedDictionary,
         max_bytes: usize,
     ) -> Res<String> {
-        if self.kind == ModelKind::TinyDetector || dict.kind != self.kind {
+        if matches!(
+            self.kind,
+            ModelKind::TinyDetector | ModelKind::SmallDetector | ModelKind::MediumDetector
+        ) || dict.kind != self.kind
+        {
             return Err("recognizer kind/dictionary".into());
         }
         let (width, input) = recognition_input(rows, w, h, channels)?;
@@ -350,11 +424,26 @@ mod native_abi_tests {
         assert!(recognition_input(std::iter::once(row.as_slice()), 2, 1, 3).is_err());
     }
     #[test]
+    fn exact_new_model_kinds_refuse_mismatch() {
+        for kind in [
+            ModelKind::SmallDetector,
+            ModelKind::MediumDetector,
+            ModelKind::MediumRecognizer,
+            ModelKind::KoreanRecognizer,
+            ModelKind::CyrillicRecognizer,
+            ModelKind::DevanagariRecognizer,
+        ] {
+            assert!(AdmittedModel::admit(b"forgery", kind).is_err());
+            assert!(PinnedDictionary::admit(b"forgery", kind).is_err());
+        }
+    }
+    #[test]
     fn pinned_dictionary_rejects_forgery() {
         assert!(PinnedDictionary::admit(b"forgery", ModelKind::TinyRecognizer).is_err());
         assert!(PinnedDictionary::admit(b"forgery", ModelKind::TinyDetector).is_err());
         assert!(PinnedDictionary::admit(b"forgery", ModelKind::QotaRecognizer).is_err());
         assert!(AdmittedModel::admit_recognizer(b"forgery").is_err());
+        assert!(AdmittedModel::admit_detector(b"forgery").is_err());
     }
     #[test]
     fn resize_and_global_average_exact() {

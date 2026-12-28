@@ -270,7 +270,10 @@ fn reduce_mean(a: &V, n: &Node) -> Res<V> {
 }
 fn pool(a: &V, n: &Node) -> Res<V> {
     if a.dims.len() != 4
-        || ai(n, "ceil_mode")? != 0
+        || n.attrs
+            .get("ceil_mode")
+            .map_or(Ok(0), |_| ai(n, "ceil_mode"))?
+            != 0
         || ai(n, "count_include_pad")? != 0
         || ais(n, "pads")? != [0, 0, 0, 0]
     {
@@ -558,6 +561,46 @@ impl<'a> Executor<'a> {
             };
             weights.insert(t.name, v);
         }
+        // Opset 7 exports immutable initializers as typed Constant nodes rather than GraphProto.initializer.
+        // Admit exact payloads once through Wirefold's existing Tensor parser, preserve signed integer identity.
+        for n in &g.nodes {
+            if n.op == "Constant" {
+                if !n.inputs.is_empty() || n.outputs.len() != 1 || n.attrs.len() != 1 {
+                    return Err("constant source arity".into());
+                }
+                let Some(Attr::Tensor(t)) = n.attrs.get("value") else {
+                    return Err("constant typed value".into());
+                };
+                let dims = t.dims.iter().map(|&x| x as usize).collect();
+                let v = match t.ty {
+                    1 => V::new(dims, t.f32_values()?)?,
+                    7 => V::new_i(
+                        dims,
+                        t.raw
+                            .chunks_exact(8)
+                            .map(|x| i64::from_le_bytes(x.try_into().unwrap()))
+                            .collect(),
+                    )?,
+                    6 => V::new_i(
+                        dims,
+                        t.raw
+                            .chunks_exact(4)
+                            .map(|x| i32::from_le_bytes(x.try_into().unwrap()) as i64)
+                            .collect(),
+                    )?,
+                    _ => return Err("runtime constant dtype".into()),
+                };
+                if weights.insert(n.outputs[0], v).is_some() {
+                    return Err("constant duplicate".into());
+                }
+            } else if n.op == "Identity" && n.inputs.len() == 1 && n.outputs.len() == 1 {
+                if let Some(v) = weights.get(n.inputs[0]).cloned() {
+                    if weights.insert(n.outputs[0], v).is_some() {
+                        return Err("constant identity duplicate".into());
+                    }
+                }
+            }
+        }
         let mut qw = BTreeMap::new();
         for n in &g.nodes {
             if matches!(n.op, "Conv" | "MatMul") {
@@ -751,6 +794,40 @@ impl<'a> Executor<'a> {
                     *v += b
                 }
             }
+        } else if fast
+            && gr == 1
+            && oh
+                .checked_mul(ow)
+                .and_then(|m| m.checked_mul(ic))
+                .and_then(|n| n.checked_mul(kh))
+                .and_then(|n| n.checked_mul(kw))
+                .is_none_or(|n| n > 64_000_000)
+        {
+            // Bounded source lowering: retain exact row and K order without allocating the full im2col image.
+            // Keep original activation limit and immutable Apeiron filter panel; only this transient is tiled.
+            let (ps, gs, ls) = bounded_spatial_convolution(
+                &a.x,
+                ic,
+                h,
+                wi,
+                kh,
+                kw,
+                sy,
+                sx,
+                pt,
+                pl,
+                oh,
+                ow,
+                oc,
+                &self.packed[n.inputs[1]],
+                self.policy,
+                &mut z,
+                |j| bias(j) as f32,
+                4_194_304,
+            )?;
+            panel_secs = ps;
+            gemm_secs = gs;
+            layout_secs = ls;
         } else if fast && gr == 1 {
             let _panel_budget = product(&[oh, ow, ic, kh, kw])?;
             let mut tmp = vec![0f32; z.len()];
@@ -965,7 +1042,7 @@ impl<'a> Executor<'a> {
         let mut perf = BTreeMap::<&str, (usize, f64)>::new();
         let mut skip_until = 0;
         for (i, n) in self.g.nodes.iter().enumerate() {
-            if i < skip_until {
+            if i < skip_until || n.op == "Constant" {
                 continue;
             }
             if fast && i + 5 < self.g.nodes.len() {
@@ -1076,6 +1153,27 @@ impl<'a> Executor<'a> {
                     vec![a.dims.len()],
                     a.dims.iter().map(|&x| x as i64).collect(),
                 )?,
+                "Slice" if p.len() == 1 && self.g.opset <= 9 => {
+                    if n.attrs
+                        .keys()
+                        .any(|&k| !matches!(k, "starts" | "ends" | "axes"))
+                    {
+                        return Err("legacy slice attribute".into());
+                    }
+                    let starts = ais(n, "starts")?;
+                    let ends = ais(n, "ends")?;
+                    let ax = if n.attrs.contains_key("axes") {
+                        ais(n, "axes")?
+                    } else {
+                        (0..starts.len() as i64).collect()
+                    };
+                    let (starts, ends, ax) = (
+                        V::new_i(vec![starts.len()], starts)?,
+                        V::new_i(vec![ends.len()], ends)?,
+                        V::new_i(vec![ax.len()], ax)?,
+                    );
+                    slice(a, &[&starts, &ends, &ax])?
+                }
                 "Slice" => slice(a, &p[1..])?,
                 "Concat" => concat(&p, n)?,
                 "Reshape" => reshape(a, p[1])?,
@@ -1563,6 +1661,155 @@ fn immutable_packed_weight_exact() {
     }
 }
 
+fn bounded_spatial_convolution(
+    a: &[f32],
+    ic: usize,
+    h: usize,
+    wi: usize,
+    kh: usize,
+    kw: usize,
+    sy: usize,
+    sx: usize,
+    pt: usize,
+    pl: usize,
+    oh: usize,
+    ow: usize,
+    oc: usize,
+    packed: &apeiron::crt_complex::gemm_i8::F32PackedB,
+    policy: apeiron::crt_complex::gemm_i8::F32GemmPolicy,
+    z: &mut [f32],
+    bias: impl Fn(usize) -> f32,
+    panel_cap: usize,
+) -> Res<(f64, f64, f64)> {
+    let m = oh.checked_mul(ow).ok_or("tiled convolution output")?;
+    let k = ic
+        .checked_mul(kh)
+        .and_then(|x| x.checked_mul(kw))
+        .ok_or("tiled convolution kernel")?;
+    if k == 0 || z.len() != m.checked_mul(oc).ok_or("tiled convolution output")? {
+        return Err("tiled convolution extent".into());
+    }
+    // divisible by the packed kernel's six rows; avoid introducing a whole tiny serial tail.
+    let tile = (panel_cap / k / 6) * 6;
+    if tile < 12 {
+        return Err("tiled convolution panel budget".into());
+    }
+    let mut first = 0;
+    let (mut ps, mut gs, mut ls) = (0., 0., 0.);
+    while first < m {
+        let mut rows = (m - first).min(tile);
+        if rows < m - first && m - first - rows < 4 {
+            rows -= 6;
+        }
+        let t = Instant::now();
+        let mut panel = vec![0f32; rows * k];
+        for (local, r) in panel.chunks_exact_mut(k).enumerate() {
+            let pos = first + local;
+            let (y, x) = (pos / ow, pos % ow);
+            let x0 = x * sx;
+            let begin = pl.saturating_sub(x0).min(kw);
+            let end = (wi + pl).saturating_sub(x0).min(kw);
+            if end <= begin {
+                continue;
+            }
+            let px = x0 + begin - pl;
+            let len = end - begin;
+            for c in 0..ic {
+                for dy in 0..kh {
+                    let yy = (y * sy + dy).wrapping_sub(pt);
+                    if yy >= h {
+                        continue;
+                    }
+                    let di = (c * kh + dy) * kw + begin;
+                    let si = (c * h + yy) * wi + px;
+                    r[di..di + len].copy_from_slice(&a[si..si + len]);
+                }
+            }
+        }
+        ps += t.elapsed().as_secs_f64();
+        let mut tmp = vec![0f32; rows * oc];
+        let t = Instant::now();
+        packed.multiply_with_policy(&panel, &mut tmp, rows, policy);
+        gs += t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        for j0 in (0..oc).step_by(32) {
+            for i0 in (0..rows).step_by(32) {
+                for j in j0..(j0 + 32).min(oc) {
+                    let b = bias(j);
+                    for i in i0..(i0 + 32).min(rows) {
+                        z[j * m + first + i] = tmp[i * oc + j] + b;
+                    }
+                }
+            }
+        }
+        ls += t.elapsed().as_secs_f64();
+        first += rows;
+    }
+    Ok((ps, gs, ls))
+}
+#[cfg(test)]
+#[test]
+fn forced_spatial_tiles_match_full_exact() {
+    use apeiron::crt_complex::gemm_i8::{F32GemmPolicy, F32PackedB};
+    for (ic, h, w, kh, kw, sy, sx, pt, pl, pb, pr, oc) in [
+        (7, 9, 11, 3, 3, 1, 1, 1, 1, 1, 1, 13),
+        (5, 17, 23, 2, 4, 2, 2, 0, 3, 1, 2, 17),
+        (33, 11, 13, 3, 3, 1, 1, 1, 1, 1, 1, 32),
+    ] {
+        let (oh, ow) = ((h + pt + pb - kh) / sy + 1, (w + pl + pr - kw) / sx + 1);
+        let m = oh * ow;
+        let k = ic * kh * kw;
+        let source = (0..ic * h * w)
+            .map(|i| ((i * 137 % 251) as f32 - 125.) / 127.)
+            .collect::<Vec<_>>();
+        let filters = (0..oc * k)
+            .map(|i| ((i * 113 % 239) as f32 - 119.) / 121.)
+            .collect::<Vec<_>>();
+        let plan = F32PackedB::new(&filters, oc, k);
+        let policy = F32GemmPolicy {
+            threads: 1,
+            avx512: false,
+        };
+        let panel = panel_exact(&source, ic, h, w, kh, kw, sy, sx, pt, pl, pb, pr, oh, ow);
+        let mut full = vec![0.; m * oc];
+        plan.multiply_with_policy(&panel, &mut full, m, policy);
+        let mut expected = vec![0.; m * oc];
+        for i in 0..m {
+            for j in 0..oc {
+                expected[j * m + i] = full[i * oc + j] + (j as f32 / 7.);
+            }
+        }
+        let mut tiled = vec![0.; m * oc];
+        bounded_spatial_convolution(
+            &source,
+            ic,
+            h,
+            w,
+            kh,
+            kw,
+            sy,
+            sx,
+            pt,
+            pl,
+            oh,
+            ow,
+            oc,
+            &plan,
+            policy,
+            &mut tiled,
+            |j| j as f32 / 7.,
+            k * 18,
+        )
+        .unwrap();
+        assert!(
+            expected
+                .iter()
+                .zip(&tiled)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "{m} {k} {oc}"
+        );
+    }
+}
 fn panel_exact(
     a: &[f32],
     ic: usize,
@@ -1741,4 +1988,112 @@ fn opset14_axes_tensor_matches_attribute_and_refuses_ambiguity() {
     assert!(axis_arg(&old, &[&a, &t], true).is_err());
     assert!(axis_arg(&n, &[&a], false).is_err());
     assert_eq!(axis_arg(&n, &[&a], true).unwrap(), None);
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_constants_signed_identity_and_slice() {
+    let raw = [0xff, 0xff, 0xff, 0xff, 2, 0, 0, 0];
+    let c = Node {
+        name: "const",
+        op: "Constant",
+        domain: "",
+        inputs: vec![],
+        outputs: vec!["c"],
+        attrs: BTreeMap::from([(
+            "value",
+            Attr::Tensor(Tensor {
+                name: "",
+                dims: vec![2],
+                ty: 6,
+                raw: &raw,
+                count: 2,
+            }),
+        )]),
+    };
+    let identity = Node {
+        name: "copy",
+        op: "Identity",
+        domain: "",
+        inputs: vec!["c"],
+        outputs: vec!["d"],
+        attrs: BTreeMap::new(),
+    };
+    let g = Graph {
+        tensors: BTreeMap::new(),
+        nodes: vec![c, identity],
+        inputs: vec![("x", vec!["1".into()], 7)],
+        outputs: vec![("d", vec!["2".into()], 7)],
+        opset: 7,
+        ir: 3,
+    };
+    let e = Executor::new(&g).unwrap();
+    assert_eq!(e.weights["c"].ints().unwrap(), &[-1, 2]);
+    assert!(Arc::ptr_eq(
+        e.weights["c"].i.as_ref().unwrap(),
+        e.weights["d"].i.as_ref().unwrap()
+    ));
+    let y = e
+        .run(
+            V::new_i(vec![1], vec![0]).unwrap(),
+            false,
+            true,
+            false,
+            false,
+        )
+        .unwrap();
+    assert_eq!(y.ints().unwrap(), &[-1, 2]);
+    let slice = Node {
+        name: "slice",
+        op: "Slice",
+        domain: "",
+        inputs: vec!["x"],
+        outputs: vec!["y"],
+        attrs: BTreeMap::from([
+            ("starts", Attr::Ints(vec![1])),
+            ("ends", Attr::Ints(vec![3])),
+            ("axes", Attr::Ints(vec![0])),
+        ]),
+    };
+    let g = Graph {
+        tensors: BTreeMap::new(),
+        nodes: vec![slice],
+        inputs: vec![("x", vec!["4".into()], 7)],
+        outputs: vec![("y", vec!["2".into()], 7)],
+        opset: 7,
+        ir: 3,
+    };
+    let y = Executor::new(&g)
+        .unwrap()
+        .run(
+            V::new_i(vec![4], vec![9, -4, 7, 11]).unwrap(),
+            false,
+            true,
+            false,
+            false,
+        )
+        .unwrap();
+    assert_eq!(y.ints().unwrap(), &[-4, 7]);
+}
+
+#[cfg(test)]
+#[test]
+fn average_pool_omitted_ceil_is_exact_floor() {
+    let n = Node {
+        name: "pool",
+        op: "AveragePool",
+        domain: "",
+        inputs: vec!["x"],
+        outputs: vec!["y"],
+        attrs: BTreeMap::from([
+            ("count_include_pad", Attr::Int(0)),
+            ("kernel_shape", Attr::Ints(vec![2, 2])),
+            ("pads", Attr::Ints(vec![0, 0, 0, 0])),
+            ("strides", Attr::Ints(vec![2, 2])),
+        ]),
+    };
+    let a = V::new(vec![1, 1, 3, 3], (0..9).map(|x| x as f32).collect()).unwrap();
+    let y = pool(&a, &n).unwrap();
+    assert_eq!(y.dims, [1, 1, 1, 1]);
+    assert_eq!(&*y.x, &[2.]);
 }

@@ -777,21 +777,48 @@ fn prefix(g: &Graph, input: &Path, w: usize, out: &Path) -> Res<()> {
     Ok(())
 }
 
+fn admit_source_bytes(bytes: &[u8]) -> Res<String> {
+    if bytes.len() > 76_554_979 {
+        return Err("model extent".into());
+    }
+    let sha = hex(sha256(bytes));
+    let ok = match sha.as_str() {
+        "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e" => {
+            bytes.len() == 9880512
+        }
+        "92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08" => {
+            bytes.len() == 13418787
+        }
+        "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5" => {
+            bytes.len() == 8048799
+        }
+        "cb789212ce96c69d3e74728ae4309d179281d68cb3945d0616b67cafab41c986" => {
+            bytes.len() == 7912311
+        }
+        "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba" => {
+            bytes.len() == 76_554_979
+        }
+        "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1" => {
+            bytes.len() == 62_032_837
+        }
+        "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6"
+        | "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"
+        | "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"
+        | "27ccd15d20a753652273a49e36b75530477687738dd503edce5f4e2b819a4d36" => {
+            bytes.len() <= 32_000_000
+        }
+        _ => false,
+    };
+    if !ok {
+        return Err("unexpected model identity/extent".into());
+    }
+    Ok(sha)
+}
 fn run() -> Res<()> {
     let a = std::env::args().collect::<Vec<_>>();
     if a.len() == 7 && a[1] == "--batch" {
         let b = fs::read(&a[2]).map_err(|e| e.to_string())?;
-        if b.len() > 32_000_000
-            || !matches!(
-                hex(sha256(&b)).as_str(),
-                "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6"
-                    | "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"
-                    | "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"
-                    | "27ccd15d20a753652273a49e36b75530477687738dd503edce5f4e2b819a4d36"
-            )
-        {
-            return Err("batch model identity".into());
-        }
+        admit_source_bytes(&b)?;
         let g = graph(&b)?;
         return runtime::batch(
             &g,
@@ -811,19 +838,7 @@ fn run() -> Res<()> {
     }
     let t = Instant::now();
     let b = fs::read(&a[1]).map_err(|e| e.to_string())?;
-    if b.len() > 32_000_000 {
-        return Err("model extent".into());
-    }
-    let sha = hex(sha256(&b));
-    if !matches!(
-        sha.as_str(),
-        "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6"
-            | "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"
-            | "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"
-            | "27ccd15d20a753652273a49e36b75530477687738dd503edce5f4e2b819a4d36"
-    ) {
-        return Err("unexpected model identity".into());
-    }
+    let sha = admit_source_bytes(&b)?;
     let g = graph(&b)?;
     println!(
         "MODEL sha={sha} bytes={} ir={} opset={} tensors={} nodes={}",
