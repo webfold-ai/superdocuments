@@ -3217,3 +3217,294 @@ mod review_tests {
         assert!(out.starts_with("introalpha"), "markdown: {out:?}");
     }
 }
+
+// A deliberately narrow direct paint admission, not a page renderer.
+pub(crate) struct NativeRaster {
+    pub object: u32,
+    pub generation: u16,
+    pub width: u32,
+    pub height: u32,
+    pub channels: u8,
+    pub ctm: [f64; 6],
+    pub pixels: Vec<u8>,
+}
+
+impl Document {
+    pub(crate) fn native_raster(
+        &self,
+        pnum: u32,
+        max_pixels: usize,
+    ) -> Result<NativeRaster, &'static str> {
+        let page = self.as_dict(self.object(pnum)).ok_or("page_missing")?;
+        let mut node = page;
+        let mut media = None;
+        let mut resources = None;
+        let mut ended = false;
+        for _ in 0..16 {
+            if let Some(rotation) = node.get(&"Rotate".to_string()) {
+                if !matches!(self.resolve(rotation), Some(Object::Int(0))) {
+                    return Err("unsupported_page_transform");
+                }
+            }
+            for key in ["UserUnit", "CropBox"] {
+                if node.get(&key.to_string()).is_some() {
+                    return Err("unsupported_page_transform");
+                }
+            }
+            media = media.or_else(|| node.get(&"MediaBox".to_string()));
+            resources = resources.or_else(|| node.get(&"Resources".to_string()));
+            match node.get(&"Parent".to_string()) {
+                None => {
+                    ended = true;
+                    break;
+                }
+                Some(o) => node = self.as_dict(Some(o)).ok_or("page_parent")?,
+            }
+        }
+        if !ended {
+            return Err("page_parent_depth");
+        }
+        let number = |o: &Object| match self.resolve(o) {
+            Some(Object::Int(i)) => Some(*i as f64),
+            Some(Object::Real(f)) if f.is_finite() => Some(*f),
+            _ => None,
+        };
+        let media = self.resolve(media.ok_or("media_box")?).ok_or("media_box")?;
+        let Object::Array(a) = media else {
+            return Err("media_box");
+        };
+        let [x0, y0, w, h] = a.as_slice() else {
+            return Err("media_box");
+        };
+        let (x0, y0, w, h) = (number(x0), number(y0), number(w), number(h));
+        let (Some(0.0), Some(0.0), Some(w), Some(h)) = (x0, y0, w, h) else {
+            return Err("media_box_origin");
+        };
+        if !(w > 0.0 && h > 0.0) {
+            return Err("media_box");
+        }
+        let resources = self.as_dict(resources).ok_or("no_image")?;
+        let xs = self
+            .as_dict(resources.get(&"XObject".to_string()))
+            .ok_or("no_image")?;
+        if xs.len() != 1 {
+            return Err(if xs.is_empty() {
+                "no_image"
+            } else {
+                "multiple_xobjects"
+            });
+        }
+        let (name, reference) = xs.iter().next().ok_or("no_image")?;
+        let Object::Ref(obj, generation) = reference else {
+            return Err("image_reference");
+        };
+        let Object::Stream(d, raw) = self
+            .ref_object(*obj, *generation)
+            .ok_or("image_reference")?
+        else {
+            return Err("image_reference");
+        };
+        if !matches!(d.get(&"Subtype".to_string()), Some(Object::Name(s)) if s=="Image") {
+            return Err("unsupported_xobject");
+        }
+        for key in [
+            "ImageMask",
+            "Mask",
+            "SMask",
+            "Decode",
+            "DecodeParms",
+            "Alternates",
+            "OPI",
+        ] {
+            if d.get(&key.to_string()).is_some() {
+                return Err("unsupported_image_encoding");
+            }
+        }
+        let int = |k: &str| match d.get(&k.to_string()).and_then(|o| self.resolve(o)) {
+            Some(Object::Int(i)) => u32::try_from(*i).ok(),
+            _ => None,
+        };
+        let width = int("Width").filter(|n| *n > 0).ok_or("image_width")?;
+        let height = int("Height").filter(|n| *n > 0).ok_or("image_height")?;
+        if int("BitsPerComponent") != Some(8) {
+            return Err("unsupported_image_encoding");
+        }
+        let channels = match d.get(&"ColorSpace".to_string()) {
+            Some(Object::Name(s)) if s == "DeviceGray" => 1,
+            Some(Object::Name(s)) if s == "DeviceRGB" => 3,
+            _ => return Err("unsupported_image_encoding"),
+        };
+        let count = (width as usize)
+            .checked_mul(height as usize)
+            .filter(|n| *n <= max_pixels)
+            .ok_or("raster_limit")?;
+        let expected = count.checked_mul(channels as usize).ok_or("raster_limit")?;
+        let mut content = Vec::new();
+        let contents = self
+            .resolve(page.get(&"Contents".to_string()).ok_or("no_paint")?)
+            .ok_or("no_paint")?;
+        let append = |o: &Object, content: &mut Vec<u8>| -> Result<(), &'static str> {
+            let Object::Stream(dict, raw) = self.resolve(o).ok_or("content_reference")? else {
+                return Err("content_reference");
+            };
+            if dict.get(&"DecodeParms".to_string()).is_some() {
+                return Err("content_encoding");
+            }
+            let cap = (2usize << 20)
+                .checked_sub(content.len() + 1)
+                .ok_or("content_limit")?;
+            let bytes = native_ocr_stream(dict, raw, cap).ok_or("content_encoding")?;
+            content.extend(bytes);
+            content.push(b'\n');
+            Ok(())
+        };
+        match contents {
+            Object::Array(a) => {
+                for o in a {
+                    append(o, &mut content)?;
+                }
+            }
+            o => append(o, &mut content)?,
+        }
+        // Paint-only subset. No forms, clipping, alpha, text, inline image, or other operator.
+        // Rejecting mixed paint does not discard the native text on the page.
+        let mut ctm = [1., 0., 0., 1., 0., 0.];
+        let mut stack = Vec::new();
+        let mut operands = Vec::new();
+        let mut image_name = None;
+        let mut paint = None;
+        let mut in_text_preamble = false;
+        for word in content.split(|b| is_ws(*b)).filter(|w| !w.is_empty()) {
+            let word = std::str::from_utf8(word).map_err(|_| "unsupported_page_paint")?;
+            let t = if let Some(n) = word.strip_prefix("/") {
+                if n.is_empty()
+                    || !n
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
+                {
+                    return Err("unsupported_page_paint");
+                }
+                Tok::Name(n.into())
+            } else if word
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b == b'.' || b == b'+' || b == b'-')
+            {
+                Tok::Num(word.parse::<f64>().map_err(|_| "graphics_matrix")?)
+            } else {
+                Tok::Kw(word.into())
+            };
+            match t {
+                Tok::Num(x)
+                    if x.is_finite()
+                        && operands.len() < 6
+                        && (image_name.is_none() || in_text_preamble) =>
+                {
+                    operands.push(x)
+                }
+                Tok::Name(n) if image_name.is_none() && operands.is_empty() => image_name = Some(n),
+                Tok::Kw(op) if in_text_preamble => match op.as_str() {
+                    "Tf" if image_name.take().is_some() && operands.len() == 1 => operands.clear(),
+                    "TL" if image_name.is_none() && operands.len() == 1 => operands.clear(),
+                    "ET" if image_name.is_none() && operands.is_empty() => in_text_preamble = false,
+                    _ => return Err("unsupported_page_paint"),
+                },
+                Tok::Kw(op) => match op.as_str() {
+                    "BT" if operands.is_empty() && image_name.is_none() => in_text_preamble = true,
+                    "q" if operands.is_empty() && image_name.is_none() && stack.len() < 64 => {
+                        stack.push(ctm)
+                    }
+                    "Q" if operands.is_empty() && image_name.is_none() => {
+                        ctm = stack.pop().ok_or("graphics_stack")?
+                    }
+                    "cm" if operands.len() == 6 && image_name.is_none() => {
+                        ctm = matmul(
+                            operands
+                                .as_slice()
+                                .try_into()
+                                .map_err(|_| "graphics_matrix")?,
+                            &ctm,
+                        );
+                        operands.clear();
+                    }
+                    "Do" if operands.is_empty() && image_name.take().as_ref() == Some(name) => {
+                        if paint.replace(ctm).is_some() {
+                            return Err("multiple_paints");
+                        }
+                    }
+                    _ => return Err("unsupported_page_paint"),
+                },
+                _ => return Err("unsupported_page_paint"),
+            }
+        }
+        if in_text_preamble || !stack.is_empty() || !operands.is_empty() || image_name.is_some() {
+            return Err("graphics_stack");
+        }
+        let ctm = paint.ok_or("no_paint")?;
+        let [a, b, c, d0, e, f] = ctm;
+        if !ctm.iter().all(|x| x.is_finite())
+            || a <= 0.
+            || d0 <= 0.
+            || b != 0.
+            || c != 0.
+            || e < 0.
+            || f < 0.
+            || e + a > w
+            || f + d0 > h
+        {
+            return Err("unsupported_page_transform");
+        }
+        let pixels = native_ocr_stream(d, raw, expected).ok_or("unsupported_image_encoding")?;
+        if pixels.len() != expected {
+            return Err("image_sample_count");
+        }
+        Ok(NativeRaster {
+            object: *obj,
+            generation: *generation,
+            width,
+            height,
+            channels,
+            ctm,
+            pixels,
+        })
+    }
+}
+
+// PDF FlateDecode is RFC1950 (zlib), not raw RFC1951. Admit only the exact
+// direct sample/stream encodings, verify zlib header and Adler32, no predictors.
+fn native_ocr_stream(dict: &Dict, raw: &[u8], cap: usize) -> Option<Vec<u8>> {
+    let decode_zlib = |b: &[u8]| {
+        if b.len() < 6
+            || b[0] & 0x0f != 8
+            || b[0] >> 4 > 7
+            || ((b[0] as u16) * 256 + b[1] as u16) % 31 != 0
+            || b[1] & 0x20 != 0
+        {
+            return None;
+        }
+        let out = super::inflate::inflate_capped(&b[2..b.len() - 4], cap)?;
+        let (mut a, mut z) = (1u32, 0u32);
+        for &byte in &out {
+            a = (a + byte as u32) % 65521;
+            z = (z + a) % 65521;
+        }
+        let actual = u32::from_be_bytes(b[b.len() - 4..].try_into().ok()?);
+        if (z << 16 | a) != actual {
+            return None;
+        }
+        Some(out)
+    };
+    match dict.get(&"Filter".to_string()) {
+        None if raw.len() <= cap => Some(raw.to_vec()),
+        Some(Object::Name(s)) if s == "FlateDecode" => decode_zlib(raw),
+        Some(Object::Array(a)) if matches!(a.as_slice(),[Object::Name(x),Object::Name(y)] if x=="ASCII85Decode"&&y=="FlateDecode") =>
+        {
+            // The intermediate compressed stream is separately capped.
+            let ascii = super::ascii_filters::ascii85_capped(
+                raw,
+                cap.saturating_add(1 << 20).min(64 << 20),
+            )?;
+            decode_zlib(&ascii)
+        }
+        _ => None,
+    }
+}

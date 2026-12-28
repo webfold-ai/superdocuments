@@ -1,0 +1,12 @@
+[package]
+name="qota-native-oracle"
+version="0.1.0"
+edition="2024"
+publish = false
+[dependencies]
+ort={version="=2.0.0-rc.9",default-features=false,features=["load-dynamic"]}
+ort-sys={version="=2.0.0-rc.9",default-features=false,features=["load-dynamic"]}
+wirefold={git="https://github.com/webfold-ai/wirefold",rev="6046162fa7adb39a9011d16229ffbdd566da119a",default-features=false,features=["syntax"]}
+apeiron={git="https://github.com/webfold-ai/apeiron",tag="v0.2.0",default-features=false}
+
+[workspace]

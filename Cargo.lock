@@ -85,6 +85,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "apeiron"
+version = "0.5.0"
+source = "git+https://github.com/webfold-ai/apeiron?rev=6bc3c7674ef35407123fcbf37ee5c890666f1689#6bc3c7674ef35407123fcbf37ee5c890666f1689"
+
+[[package]]
 name = "atoi_simd"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -939,6 +944,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+
+[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1021,12 +1032,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "nous"
+version = "0.1.0"
+source = "git+https://github.com/webfold-ai/apeiron?rev=6bc3c7674ef35407123fcbf37ee5c890666f1689#6bc3c7674ef35407123fcbf37ee5c890666f1689"
+dependencies = [
+ "apeiron 0.5.0",
+ "libc",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "ocr-pretrained-admission"
+version = "0.1.0"
+dependencies = [
+ "apeiron 0.5.0",
+ "libm",
+ "nous",
+ "wirefold",
 ]
 
 [[package]]
@@ -1505,6 +1535,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "sd-native-ocr-mount"
+version = "0.1.0"
+dependencies = [
+ "ocr-pretrained-admission",
+ "serde_json",
+ "superdocuments",
+ "wirefold",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1591,7 +1631,7 @@ dependencies = [
 name = "sheetfold"
 version = "0.36.1"
 dependencies = [
- "apeiron",
+ "apeiron 0.2.0",
  "atoi_simd",
  "byteorder",
  "codepage",
@@ -1681,7 +1721,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 name = "superdocuments"
 version = "0.10.1"
 dependencies = [
- "apeiron",
+ "apeiron 0.2.0",
  "axum",
  "encoding_rs",
  "quick-xml",
@@ -2211,9 +2251,9 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "wirefold"
 version = "0.2.1"
-source = "git+https://github.com/webfold-ai/wirefold?tag=v0.2.1#2e45322947c5883f6202728778f16807feb873af"
+source = "git+https://github.com/webfold-ai/wirefold?rev=6046162fa7adb39a9011d16229ffbdd566da119a#6046162fa7adb39a9011d16229ffbdd566da119a"
 dependencies = [
- "apeiron",
+ "apeiron 0.2.0",
 ]
 
 [[package]]

@@ -22,3 +22,17 @@ benches/readme-charts/target/
 # The service image staging dir (release binaries for the Dockerfile).
 /dist/
 /.box/
+
+# Native OCR checkpoints, local corpora, and benchmark outputs are never tracked.
+/models/
+/output/
+*.onnx
+*.pdiparams
+*.safetensors
+benchmarks/qota/target/
+benchmarks/qota/nchw/
+benchmarks/qota/outputs/
+benchmarks/qota/manifest.tsv
+benchmarks/qota/nchw-manifest.tsv
+benchmarks/qota/vendor-output.f32
+benchmarks/qota/vendor-output-shape.txt
