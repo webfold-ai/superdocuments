@@ -22,8 +22,11 @@ fn pixels(open: bool) -> Vec<u8> {
     p
 }
 fn fixture(samples: &[u8], color_space: &str, filter: &str, paint: &str) -> Vec<u8> {
+    fixture_dims(samples,160,160,color_space,filter,paint)
+}
+fn fixture_dims(samples:&[u8],width:u32,height:u32,color_space:&str,filter:&str,paint:&str)->Vec<u8>{
     let mut image = format!(
-        "<< /Type /XObject /Subtype /Image /Width 160 /Height 160 /ColorSpace /{color_space} /BitsPerComponent 8 /Length {} {filter} >>\nstream\n",
+        "<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /{color_space} /BitsPerComponent 8 /Length {} {filter} >>\nstream\n",
         samples.len()
     ).into_bytes();
     image.extend(samples);
@@ -147,5 +150,32 @@ fn mixed_page_detector_lines_do_not_discard_table_evidence() {
     let out=out.unwrap();
     assert_eq!(out.readout().status(), &TableReadoutStatus::Refused("unowned_or_crossing_line"));
     assert!(out.readout().observed_lines().iter().all(Option::is_none));
+}
+
+
+#[test]
+fn actual_pdf_discovery_binds_separate_component_regions() {
+    let mut p=vec![255;340*340];
+    for (x,y) in [(16,24),(176,24),(16,184)] {
+        for dy in 0..=128 {for dx in 0..=128{
+            if [0,64,128].contains(&dx)||[0,64,128].contains(&dy){p[(y+dy)*340+x+dx]=0;}
+        }}
+    }
+    let pdf=fixture_dims(&p,340,340,"DeviceGray","",PAINT);
+    let out=discover_pdf_table_regions(&pdf,1,b(0,0,340,340),"fixture",Limits::default()).unwrap();
+    assert_eq!(out.source_sha256(),sha(&pdf));
+    assert_eq!(out.page(),1);
+    assert_eq!(out.discovery().candidates().iter().map(|c|c.region()).collect::<Vec<_>>(),
+        [b(16,24,145,153),b(176,24,305,153),b(16,184,145,313)]);
+    for c in out.discovery().candidates() {
+        assert_eq!(c.geometry().unwrap().spans().len(),4);
+        assert!(out.point_bbox(c.region()).is_some());
+    }
+    let term=out.receipt_term();
+    assert_eq!(decerealize_term(&cerealize_term(&term)).unwrap(),term);
+    let T::Bu(fields)=term else{panic!()};
+    assert_eq!(fields.iter().find(|f|f.0=="image_object").unwrap().1,T::B(Atom::Num("4".into())));
+    let bad=fixture_dims(&p,340,340,"DeviceGray","","q 320 0 0 320 0 0 cm /Im0 Do Q 1 1 m 5 5 l S");
+    assert!(discover_pdf_table_regions(&bad,1,b(0,0,340,340),"fixture",Limits::default()).is_err());
 }
 

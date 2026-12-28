@@ -383,14 +383,13 @@ impl Output {
 }
 
 // Source-admission entry. Existing default graph path remains unchanged.
-mod table_ownership;
 mod table_cells;
+mod table_ownership;
 pub use table_cells::{ObservedCellLine, TableCellReadout, TableReadoutStatus};
 
-/// Source-bound observations from a direct, actually admitted PDF raster.
-/// This is not a recognized DocumentGraph table; even observed cell lines have
-/// unknown completeness. The original graph/projections are never rewritten.
-pub struct SourceBoundTableReadout {
+/// PDF identity and geometry shared by explicitly scoped readout and automatic
+/// region discovery. Only the existing admitted direct-raster parser creates it.
+struct SourceRasterBinding {
     source_sha256: String,
     page: u32,
     page_object: u32,
@@ -401,21 +400,9 @@ pub struct SourceBoundTableReadout {
     channels: u8,
     ctm: [f64; 6],
     scope: String,
-    readout: TableCellReadout,
 }
-impl SourceBoundTableReadout {
-    pub fn readout(&self) -> &TableCellReadout {
-        &self.readout
-    }
-    pub fn page(&self) -> u32 {
-        self.page
-    }
-    pub fn source_sha256(&self) -> &str {
-        &self.source_sha256
-    }
-    /// Map qualified source raster edges to PDF points, not a glyph ink bbox.
-    /// The CTM was validated by the existing direct-raster parser.
-    pub fn point_bbox(&self, b: PixelBox) -> Option<BBox> {
+impl SourceRasterBinding {
+    fn point_bbox(&self, b: PixelBox) -> Option<BBox> {
         if b.left >= b.right || b.top >= b.bottom || b.right > self.width || b.bottom > self.height
         {
             return None;
@@ -427,6 +414,50 @@ impl SourceBoundTableReadout {
             width: a * (b.right - b.left) as f64 / self.width as f64,
             height: d * (b.bottom - b.top) as f64 / self.height as f64,
         })
+    }
+    fn receipt_fields(&self) -> Vec<(String, wirefold::codec::syntax::SyntaxTerm)> {
+        use wirefold::codec::syntax::{Atom, SyntaxTerm as T};
+        fn num(v: impl ToString) -> T {
+            T::B(Atom::Num(v.to_string()))
+        }
+        let txt = |v: &str| T::B(Atom::Str(v.into()));
+        vec![
+            ("source_sha256".into(), txt(&self.source_sha256)),
+            ("page".into(), num(self.page)),
+            ("page_object".into(), num(self.page_object)),
+            ("image_object".into(), num(self.image_object)),
+            ("image_generation".into(), num(self.image_generation)),
+            ("width".into(), num(self.width)),
+            ("height".into(), num(self.height)),
+            ("channels".into(), num(self.channels)),
+            (
+                "ctm".into(),
+                T::Fourth(self.ctm.iter().map(|v| num(*v)).collect()),
+            ),
+            ("scope".into(), txt(&self.scope)),
+        ]
+    }
+}
+/// Source-bound observations from a direct, actually admitted PDF raster.
+/// This is not a recognized DocumentGraph table; even observed cell lines have
+/// unknown completeness. The original graph/projections are never rewritten.
+pub struct SourceBoundTableReadout {
+    binding: SourceRasterBinding,
+    readout: TableCellReadout,
+}
+impl SourceBoundTableReadout {
+    pub fn readout(&self) -> &TableCellReadout {
+        &self.readout
+    }
+    pub fn page(&self) -> u32 {
+        self.binding.page
+    }
+    pub fn source_sha256(&self) -> &str {
+        &self.binding.source_sha256
+    }
+    /// Map qualified source raster edges to PDF points, not a glyph ink bbox.
+    pub fn point_bbox(&self, b: PixelBox) -> Option<BBox> {
+        self.binding.point_bbox(b)
     }
     /// The outer receipt adds PDF source identity and point boxes to the
     /// raster-only readout. Unknown cell completeness remains Unknown.
@@ -474,45 +505,71 @@ impl SourceBoundTableReadout {
         } else {
             T::Unknown
         };
-        T::Bu(vec![
-            (
-                "schema".into(),
-                txt("superdocuments.pdf_raster_table_readout.v1"),
-            ),
-            ("source_sha256".into(), txt(&self.source_sha256)),
-            ("page".into(), num(self.page)),
-            ("page_object".into(), num(self.page_object)),
-            ("image_object".into(), num(self.image_object)),
-            ("image_generation".into(), num(self.image_generation)),
-            ("width".into(), num(self.width)),
-            ("height".into(), num(self.height)),
-            ("channels".into(), num(self.channels)),
-            (
-                "ctm".into(),
-                T::Fourth(self.ctm.iter().map(|v| num(*v)).collect()),
-            ),
-            ("scope".into(), txt(&self.scope)),
-            ("readout".into(), self.readout.receipt_term()),
-            ("cell_point_evidence".into(), cells),
-        ])
+        let mut fields = vec![(
+            "schema".into(),
+            txt("superdocuments.pdf_raster_table_readout.v1"),
+        )];
+        fields.extend(self.binding.receipt_fields());
+        fields.push(("readout".into(), self.readout.receipt_term()));
+        fields.push(("cell_point_evidence".into(), cells));
+        T::Bu(fields)
     }
 }
-
-/// Explicitly requested, source-bound raster table region. Existing PDF
-/// direct-image paint/transform/decoder admission is not weakened; no fallback
-/// to arbitrary embedded images or generic graph/Markdown projection.
-/// Detector lines provably disjoint from the outer rules are ignored; any line
-/// intersecting the table must be qualified to exactly one cell. This is
-/// not a claim that the detector found every line or that every cell is empty.
-pub fn extract_pdf_table_readout(
+/// Geometry only, source-bound automatic component discovery. No OCR stage
+/// is invoked and no graph or table content is promoted.
+pub struct SourceBoundTableDiscovery {
+    binding: SourceRasterBinding,
+    discovery: super::raster_table_topology::RasterTableDiscovery,
+}
+impl SourceBoundTableDiscovery {
+    pub fn discovery(&self) -> &super::raster_table_topology::RasterTableDiscovery {
+        &self.discovery
+    }
+    pub fn page(&self) -> u32 {
+        self.binding.page
+    }
+    pub fn source_sha256(&self) -> &str {
+        &self.binding.source_sha256
+    }
+    pub fn point_bbox(&self, b: PixelBox) -> Option<BBox> {
+        self.binding.point_bbox(b)
+    }
+    pub fn receipt_term(&self) -> wirefold::codec::syntax::SyntaxTerm {
+        use wirefold::codec::syntax::{Atom, SyntaxTerm as T};
+        fn n(v: impl ToString) -> T {
+            T::B(Atom::Num(v.to_string()))
+        }
+        let mut fields = vec![(
+            "schema".into(),
+            T::B(Atom::Str(
+                "superdocuments.pdf_raster_table_discovery.v1".into(),
+            )),
+        )];
+        fields.extend(self.binding.receipt_fields());
+        fields.push(("discovery".into(), self.discovery.receipt_term()));
+        fields.push((
+            "candidate_point_rects".into(),
+            T::Fourth(
+                self.discovery
+                    .candidates()
+                    .iter()
+                    .map(|c| match self.point_bbox(c.region()) {
+                        Some(b) => T::Fourth(vec![n(b.x), n(b.y), n(b.width), n(b.height)]),
+                        None => T::Unknown,
+                    })
+                    .collect(),
+            ),
+        ));
+        T::Bu(fields)
+    }
+}
+fn with_source_table_raster<T>(
     bytes: &[u8],
     page: u32,
-    region: PixelBox,
     scope: &str,
     limits: Limits,
-    detector: &mut dyn Detector,
-    recognizer: &mut dyn Recognizer,
-) -> io::Result<SourceBoundTableReadout> {
+    read: impl FnOnce(&NativeRaster, SourceRasterBinding, Budget<'_>) -> io::Result<T>,
+) -> io::Result<T> {
     if !valid_id(scope)
         || page == 0
         || limits.pages == 0
@@ -552,23 +609,8 @@ pub fn extract_pdf_table_readout(
         let r = doc
             .native_raster(page_object, limits.pixels_per_page)
             .map_err(|reason| io::Error::new(io::ErrorKind::Unsupported, reason))?;
-        let geometry = super::raster_table_topology::inspect(raster(&r), region, budget).map_err(
-            |reason| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("raster table geometry: {reason:?}"),
-                )
-            },
-        )?;
-        let readout = table_cells::read_table_candidate(
-            raster(&r),
-            geometry,
-            detector,
-            recognizer,
-            limits,
-            budget,
-        );
-        Ok(SourceBoundTableReadout {
+
+        let binding = SourceRasterBinding {
             source_sha256,
             page,
             page_object,
@@ -579,8 +621,144 @@ pub fn extract_pdf_table_readout(
             channels: r.channels,
             ctm: r.ctm,
             scope: scope.into(),
-            readout,
-        })
+        };
+        read(&r, binding, budget)
     })?
 }
 
+/// Explicitly requested, source-bound raster table region. Existing PDF
+/// direct-image paint/transform/decoder admission is not weakened; no fallback
+/// to arbitrary embedded images or generic graph/Markdown projection.
+/// Detector lines provably disjoint from the outer rules are ignored; any line
+/// intersecting the table must be qualified to exactly one cell. This is
+/// not a claim that the detector found every line or that every cell is empty.
+pub fn extract_pdf_table_readout(
+    bytes: &[u8],
+    page: u32,
+    region: PixelBox,
+    scope: &str,
+    limits: Limits,
+    detector: &mut dyn Detector,
+    recognizer: &mut dyn Recognizer,
+) -> io::Result<SourceBoundTableReadout> {
+    with_source_table_raster(bytes, page, scope, limits, |r, binding, budget| {
+        let geometry =
+            super::raster_table_topology::inspect(raster(r), region, budget).map_err(|reason| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("raster table geometry: {reason:?}"),
+                )
+            })?;
+        let readout = table_cells::read_table_candidate(
+            raster(r),
+            geometry,
+            detector,
+            recognizer,
+            limits,
+            budget,
+        );
+        Ok(SourceBoundTableReadout { binding, readout })
+    })
+}
+
+/// Discover distinct source-connected table-region geometry on an admitted
+/// page raster, using the same parser/paint/CTM admission as explicit readout.
+/// The caller may later qualify candidate content; no table recall is claimed.
+pub fn discover_pdf_table_regions(
+    bytes: &[u8],
+    page: u32,
+    region: PixelBox,
+    scope: &str,
+    limits: Limits,
+) -> io::Result<SourceBoundTableDiscovery> {
+    with_source_table_raster(bytes, page, scope, limits, |r, binding, budget| {
+        let discovery = super::raster_table_topology::discover(raster(r), region, budget).map_err(
+            |reason| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("raster table discovery: {reason:?}"),
+                )
+            },
+        )?;
+        Ok(SourceBoundTableDiscovery { binding, discovery })
+    })
+}
+
+#[cfg(test)]
+mod source_table_discovery_binding_tests {
+    use super::*;
+    #[test]
+    fn shared_binding_preserves_point_geometry_and_unknown_completion() {
+        let mut p = vec![255u8; 160 * 160];
+        for y in 16..=144 {
+            for x in 16..=144 {
+                if [16, 80, 144].contains(&y) || [16, 80, 144].contains(&x) {
+                    p[y * 160 + x] = 0;
+                }
+            }
+        }
+        let discovery = super::super::raster_table_topology::discover(
+            Raster {
+                width: 160,
+                height: 160,
+                channels: 1,
+                pixels: &p,
+            },
+            PixelBox {
+                left: 0,
+                top: 0,
+                right: 160,
+                bottom: 160,
+            },
+            Budget {
+                scope: "fixture",
+                deadline: Instant::now() + Duration::from_secs(5),
+            },
+        )
+        .unwrap();
+        let out = SourceBoundTableDiscovery {
+            binding: SourceRasterBinding {
+                source_sha256: "synthetic-binding".into(),
+                page: 1,
+                page_object: 3,
+                image_object: 4,
+                image_generation: 0,
+                width: 160,
+                height: 160,
+                channels: 1,
+                ctm: [320., 0., 0., 320., 0., 0.],
+                scope: "fixture".into(),
+            },
+            discovery,
+        };
+        assert_eq!(
+            out.point_bbox(PixelBox {
+                left: 16,
+                top: 16,
+                right: 145,
+                bottom: 145
+            }),
+            Some(BBox::new(32., 30., 258., 258.))
+        );
+        assert_eq!(out.discovery().candidates().len(), 1);
+        use wirefold::codec::syntax::{cerealize_term, decerealize_term, Atom, SyntaxTerm as T};
+        let term = out.receipt_term();
+        assert_eq!(decerealize_term(&cerealize_term(&term)).unwrap(), term);
+        let T::Bu(fields) = term else { panic!() };
+        assert_eq!(
+            fields.iter().find(|x| x.0 == "image_object").unwrap().1,
+            T::B(Atom::Num("4".into()))
+        );
+        let T::Bu(inner) = &fields.iter().find(|x| x.0 == "discovery").unwrap().1 else {
+            panic!()
+        };
+        assert_eq!(
+            inner
+                .iter()
+                .find(|x| x.0 == "table_content_complete")
+                .unwrap()
+                .1,
+            T::Unknown
+        );
+    }
+}

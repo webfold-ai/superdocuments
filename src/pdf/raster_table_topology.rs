@@ -69,6 +69,8 @@ pub enum Refusal {
     AxisLimit,
     InsufficientAxes,
     Deadline,
+    ComponentLimit,
+    OverlappingComponents,
 }
 struct Source<'a> {
     pixels: &'a [u8],
@@ -225,6 +227,15 @@ pub fn inspect(
     region: PixelBox,
     budget: Budget<'_>,
 ) -> Result<TableEvidence, Refusal> {
+    inspect_bound(raster, region, budget, None)
+}
+
+fn inspect_bound(
+    raster: Raster<'_>,
+    region: PixelBox,
+    budget: Budget<'_>,
+    source_digest: Option<&str>,
+) -> Result<TableEvidence, Refusal> {
     if budget.expired() {
         return Err(Refusal::Deadline);
     }
@@ -319,10 +330,9 @@ pub fn inspect(
         raster_width: raster.width,
         raster_height: raster.height,
         raster_channels: raster.channels,
-        raster_sha256: apeiron::crypto::sha256::sha256(raster.pixels)
-            .iter()
-            .map(|v| format!("{v:02x}"))
-            .collect(),
+        raster_sha256: source_digest
+            .map(str::to_owned)
+            .unwrap_or_else(|| raster_digest(raster.pixels)),
         row_bands: rows,
         col_bands: cols,
         horizontal,
@@ -519,3 +529,12 @@ impl TableEvidence {
         ])
     }
 }
+
+fn raster_digest(pixels: &[u8]) -> String {
+    apeiron::crypto::sha256::sha256(pixels)
+        .iter()
+        .map(|v| format!("{v:02x}"))
+        .collect()
+}
+mod region_discovery;
+pub use region_discovery::{discover, RasterTableDiscovery, RegionCandidate};

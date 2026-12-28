@@ -1420,12 +1420,12 @@ fn legacy_ruled_candidates(
 
 // Drawn separators define local connected lattices, not page-wide y bands.
 // The union-find is confined to page-local immutable rule/cell identities.
-struct RuleSets(Vec<usize>);
+pub(crate) struct RuleSets(Vec<usize>);
 impl RuleSets {
-    fn new(n: usize) -> Self {
+    pub(crate) fn new(n: usize) -> Self {
         Self((0..n).collect())
     }
-    fn find(&mut self, mut x: usize) -> usize {
+    pub(crate) fn find(&mut self, mut x: usize) -> usize {
         while self.0[x] != x {
             let a = self.0[x];
             self.0[x] = self.0[a];
@@ -1433,7 +1433,7 @@ impl RuleSets {
         }
         x
     }
-    fn join(&mut self, a: usize, b: usize) {
+    pub(crate) fn join(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         if a != b {
             self.0[a.max(b)] = a.min(b);
