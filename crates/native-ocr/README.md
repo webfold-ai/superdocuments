@@ -109,3 +109,26 @@ not a material memory reduction. The fused mean per-line duration is about
 full page latency, generalized accuracy or improvement on other tiers. Do not
 enable automatically before other declared model tiers, scripts, input geometry
 and independent corpora are qualified. No external inference dependency.
+
+## Direct baseline JPEG input (opt-in)
+
+The mount's `images` feature enables the existing root Transcode codec for a
+single direct DCTDecode image. Before decode, the source PDF dictionary and
+JPEG frame dimensions/component count must agree under the existing page pixel
+budget (hard ceiling 16MP); only the admitted baseline sequential single-scan
+8-bit DeviceGray or JFIF YCbCr/DeviceRGB subset is accepted. Masks, nondefault
+Decode/DecodeParms, forms, repeated paint, unsupported transforms and other
+page-paint restrictions still refuse. The existing codec temporarily assembles
+RGBA; the adapter compacts that buffer in place to the source channel count.
+This is not zero-copy JPEG decoding or a general PDF compositor.
+
+    cargo test --locked -p superdocuments --features images --test native_ocr_jpeg
+    cargo test --locked -p sd-native-ocr-mount --features images --test native_ocr_boundary
+    cargo run --locked --release -p sd-native-ocr-mount --features images -- \
+      qualify-single-band DIRECT_JPEG_INPUT.pdf DETECTOR.onnx RECOGNIZER.onnx DICTIONARY_FILE OUTPUT_DIRECTORY
+
+Default builds remain unchanged. JPEG admission does not imply detector,
+recognizer, complex layout, or table topology success; each stage retains
+explicit refusal behavior and the original source identity. The synthetic
+JPEG tests check exact decoded pixels, source/raster provenance, bounds and
+conservative refusals; they are not real-document recognition metrics.

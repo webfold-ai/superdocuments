@@ -31,6 +31,8 @@
 pub mod ascii_filters;
 mod decode;
 pub mod inflate;
+#[cfg(feature = "images")]
+mod native_jpeg;
 mod parse;
 pub(crate) use parse::NativeRaster;
 pub use parse::{

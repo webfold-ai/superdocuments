@@ -13,6 +13,7 @@ wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "6046162fa7ad
 [features]
 default = ["docling"]
 docling = []
+images = ["superdocuments/images"]
 
 [[test]]
 name = "native_ocr_boundary"

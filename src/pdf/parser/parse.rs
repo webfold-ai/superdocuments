@@ -5682,7 +5682,19 @@ impl Document {
         {
             return Err("unsupported_page_transform");
         }
-        let pixels = native_ocr_stream(d, raw, expected).ok_or("unsupported_image_encoding")?;
+        let pixels = if matches!(d.get(&"Filter".to_string()), Some(Object::Name(s)) if s == "DCTDecode") {
+            #[cfg(feature = "images")]
+            {
+                super::native_jpeg::decode(raw, width, height, channels)
+                    .ok_or("unsupported_image_encoding")?
+            }
+            #[cfg(not(feature = "images"))]
+            {
+                return Err("unsupported_image_encoding");
+            }
+        } else {
+            native_ocr_stream(d, raw, expected).ok_or("unsupported_image_encoding")?
+        };
         if pixels.len() != expected {
             return Err("image_sample_count");
         }
