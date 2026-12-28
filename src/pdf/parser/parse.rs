@@ -3493,7 +3493,19 @@ impl Pen {
                     }
                 }
                 Tok::Str(s) => {
-                    let mut big = false;
+                    // A TJ array can position multiple physical cells using explicit
+                    // negative kern displacements. Preserve those source anchors just
+                    // as for separate Tj shows. Inside one show, the pen's displacement
+                    // since end_x is exact even if the font omits widths: both were
+                    // advanced by the same previous operand. Ordinary kerning/word
+                    // spaces remain in one segment. Use the existing line_cells
+                    // column-gap scale, not a document-specific threshold.
+                    let split_column = !first
+                        && self.started
+                        && sh.is_finite()
+                        && sh > 0.
+                        && self.x - self.end_x > 0.9 * sh;
+                    let mut big = split_column;
                     if self.started && first && (self.y - self.last_y).abs() > line_em {
                         self.flush(); // new line
                     } else if self.started && !self.cur.is_empty() && !self.cur.ends_with(' ') {
@@ -3509,9 +3521,11 @@ impl Pen {
                             self.cur.push(' ');
                         } // word gap
                     }
-                    // A segment per positioned run (every Tj/TJ), flagged `big` if a column gap preceded
-                    // it: the rules-grid path uses all positions, the text-column path only the big ones.
-                    if first || self.cur_segs.is_empty() {
+                    // A segment per independently positioned run, including a
+                    // large exact intra-TJ displacement. Text bytes and their
+                    // whitespace policy are unchanged; only source geometry is
+                    // retained at the existing byte boundary.
+                    if first || split_column || self.cur_segs.is_empty() {
                         let (ux, _) = self.page_point(self.x, self.y);
                         self.cur_segs.push((ux, ux, self.cur.len(), big));
                     }
@@ -5061,6 +5075,31 @@ mod drawn_grid_regressions {
             stream.push_str(&format!(" {} {y} m {} {y1} l S ", x + dx, x + dx));
         }
     }
+    #[test]
+    fn packed_tj_cell_anchors_are_equivalent_to_separate_text_shows() {
+        let lattice = "30 300 m 130 300 l S 30 325 m 130 325 l S 30 350 m 130 350 l S 30 300 m 30 350 l S 80 300 m 80 350 l S 130 300 m 130 350 l S";
+        let separate = format!("{lattice} BT /F1 10 Tf 1 0 0 1 35 335 Tm (A0) Tj 1 0 0 1 85 335 Tm (B0) Tj 1 0 0 1 35 310 Tm (A1) Tj 1 0 0 1 85 310 Tm (B1) Tj ET");
+        let packed = format!("{lattice} BT /F1 10 Tf 1 0 0 1 35 335 Tm [(A0) -4000 (B0)] TJ 1 0 0 1 35 310 Tm [(A1) -4000 (B1)] TJ ET");
+        let separate_pdf = pdf(&separate);
+        let packed_pdf = pdf(&packed);
+        let a = Document::parse(&separate_pdf).unwrap();
+        let b = Document::parse(&packed_pdf).unwrap();
+        assert_eq!(a.page_boxes()[0].len(), 4);
+        assert_eq!(b.page_boxes()[0].len(), 4);
+        assert_eq!(b.markdown(), a.markdown());
+        assert!(b.markdown().contains("<td>A0</td><td>B0</td>"));
+        assert!(b.markdown().contains("<td>A1</td><td>B1</td>"));
+    }
+
+    #[test]
+    fn ordinary_tj_kerning_keeps_one_segment_and_plain_text_bytes() {
+        let bytes = pdf("BT /F1 10 Tf 1 0 0 1 35 335 Tm [(foo) -250 (bar) 30 (baz)] TJ ET");
+        let d = Document::parse(&bytes).unwrap();
+        assert_eq!(d.page_boxes()[0].len(), 1);
+        assert_eq!(d.markdown(), "foo barbaz\n\n\n");
+        assert!(!d.markdown().contains("<table>"));
+    }
+
     #[test]
     fn actual_pdf_distinct_drawn_lattices_and_same_y_prose() {
         let mut stream = String::from(" 0 0 612 792 re W n ");
