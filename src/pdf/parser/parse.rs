@@ -415,6 +415,9 @@ fn extract_rules(content: &[u8]) -> PageRules {
     };
     let (mut cur, mut start) = ((0.0, 0.0), (0.0, 0.0));
     let mut segs: Vec<((f64, f64), (f64, f64))> = Vec::new();
+    // Subpaths must remain distinct: a fill can paint many separate cell
+    // backgrounds or thin rule rectangles in one operation.
+    let mut subpaths = vec![0usize];
     let mut ops: Vec<f64> = Vec::new();
     let mut lex = Lex::new(content);
     while let Some(t) = lex.next() {
@@ -443,6 +446,9 @@ fn extract_rules(content: &[u8]) -> PageRules {
                         }
                     }
                     "m" if n >= 2 => {
+                        if subpaths.last().copied() != Some(segs.len()) {
+                            subpaths.push(segs.len())
+                        }
                         let p = map(&ctm, ops[n - 2], ops[n - 1]);
                         cur = p;
                         start = p;
@@ -453,6 +459,9 @@ fn extract_rules(content: &[u8]) -> PageRules {
                         cur = p;
                     }
                     "re" if n >= 4 => {
+                        if subpaths.last().copied() != Some(segs.len()) {
+                            subpaths.push(segs.len())
+                        }
                         let (x, y, w, hh) = (ops[n - 4], ops[n - 3], ops[n - 2], ops[n - 1]);
                         let (a, b, c, e) = (
                             map(&ctm, x, y),
@@ -468,9 +477,29 @@ fn extract_rules(content: &[u8]) -> PageRules {
                         segs.push((cur, start));
                         cur = start;
                     }
+                    // A pure fill paints an area, not its outline. Only a
+                    // geometrically thin rectangle provides a line separator;
+                    // broad background/inner shading cannot create phantom cells.
+                    "f" | "F" | "f*" => {
+                        for (i, &a) in subpaths.iter().enumerate() {
+                            let b = subpaths.get(i + 1).copied().unwrap_or(segs.len());
+                            if let Some((horizontal, rule)) = thin_filled_rule(&segs[a..b]) {
+                                if horizontal {
+                                    h.push(rule)
+                                } else {
+                                    v.push(rule)
+                                }
+                            }
+                        }
+                        segs.clear();
+                        subpaths.truncate(1);
+                    }
                     // PDF n ends the current path without painting (including clipping paths).
-                    "n" => segs.clear(),
-                    "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" => {
+                    "n" => {
+                        segs.clear();
+                        subpaths.truncate(1);
+                    }
+                    "S" | "s" | "B" | "B*" | "b" | "b*" => {
                         if matches!(op.as_str(), "s" | "b" | "b*") {
                             segs.push((cur, start));
                         }
@@ -481,6 +510,7 @@ fn extract_rules(content: &[u8]) -> PageRules {
                                 v.push((x0, y0.min(y1), y0.max(y1)));
                             }
                         }
+                        subpaths.truncate(1);
                     }
                     _ => {}
                 }
@@ -490,6 +520,72 @@ fn extract_rules(content: &[u8]) -> PageRules {
         }
     }
     (h, v)
+}
+
+// The two edges of a filled rule are a single painted stripe. A wide
+// rectangle (cell background, chart bar, page fill) is not a stroked line.
+// Use the existing rule intersection tolerance as maximum line thickness,
+// not a font/table score or a minimum column spacing.
+fn thin_filled_rule(path: &[((f64, f64), (f64, f64))]) -> Option<(bool, Rule)> {
+    if !(3..=4).contains(&path.len()) {
+        return None;
+    }
+    let (mut xmin, mut ymin, mut xmax, mut ymax) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for &(a, b) in path {
+        for (x, y) in [a, b] {
+            if !x.is_finite() || !y.is_finite() {
+                return None;
+            }
+            xmin = xmin.min(x);
+            xmax = xmax.max(x);
+            ymin = ymin.min(y);
+            ymax = ymax.max(y);
+        }
+    }
+    let (w, h) = (xmax - xmin, ymax - ymin);
+    if w <= 0. || h <= 0. {
+        return None;
+    }
+    let eps = 1e-6_f64;
+    let corner = |(x, y): (f64, f64)| -> Option<u8> {
+        let x = if (x - xmin).abs() <= eps {
+            0
+        } else if (x - xmax).abs() <= eps {
+            1
+        } else {
+            return None;
+        };
+        let y = if (y - ymin).abs() <= eps {
+            0
+        } else if (y - ymax).abs() <= eps {
+            2
+        } else {
+            return None;
+        };
+        Some(x + y)
+    };
+    let mut seen = 0u8;
+    let mut previous = corner(path[0].0)?;
+    let first = previous;
+    for &(a, b) in path {
+        let (a, b) = (corner(a)?, corner(b)?);
+        if a != previous || !matches!(a ^ b, 1 | 2) {
+            return None;
+        }
+        seen |= 1 << a;
+        seen |= 1 << b;
+        previous = b;
+    }
+    if seen != 15 || (previous != first && !matches!(previous ^ first, 1 | 2)) {
+        return None;
+    }
+    if h <= JOIN_RULE_TOL && w > 3. {
+        Some((true, (ymin + h / 2., xmin, xmax)))
+    } else if w <= JOIN_RULE_TOL && h > 3. {
+        Some((false, (xmin + w / 2., ymin, ymax)))
+    } else {
+        None
+    }
 }
 
 /// Cluster coordinates within `tol` into `(center, count)`, sorted by center. Sorts the coordinates
@@ -1227,25 +1323,40 @@ enum Separator {
     Missing,
     Partial,
 }
-fn separator(rules: &[Rule], axis: f64, lo: f64, hi: f64) -> Separator {
-    let tol = JOIN_RULE_TOL;
-    let mut iv: Vec<_> = rules
-        .iter()
-        .filter(|r| (r.0 - axis).abs() <= tol && r.2 > lo + tol && r.1 < hi - tol)
-        .map(|r| (r.1.max(lo), r.2.min(hi)))
-        .collect();
-    if iv.is_empty() {
-        return Separator::Missing;
-    }
-    iv.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut end = lo;
-    for (a, b) in iv {
-        if a > end + tol {
-            return Separator::Partial;
+fn axis_intervals(rules: &[Rule], axes: &[f64]) -> Vec<Vec<(f64, f64)>> {
+    let mut out = vec![Vec::new(); axes.len()];
+    for &(axis, a, b) in rules {
+        let lo = axes.partition_point(|x| *x < axis - JOIN_RULE_TOL);
+        let hi = axes.partition_point(|x| *x <= axis + JOIN_RULE_TOL);
+        for intervals in &mut out[lo..hi] {
+            intervals.push((a, b))
         }
-        end = end.max(b);
     }
-    if end >= hi - tol {
+    for list in &mut out {
+        list.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut n = 0usize;
+        for i in 0..list.len() {
+            let (a, b) = list[i];
+            if n > 0 && a <= list[n - 1].1 + JOIN_RULE_TOL {
+                list[n - 1].1 = list[n - 1].1.max(b);
+            } else {
+                list[n] = (a, b);
+                n += 1
+            }
+        }
+        list.truncate(n);
+    }
+    out
+}
+fn interval_separator(intervals: &[(f64, f64)], lo: f64, hi: f64) -> Separator {
+    let tol = JOIN_RULE_TOL;
+    let i = intervals.partition_point(|x| x.1 <= lo + tol);
+    let Some(&(a, b)) = intervals.get(i) else {
+        return Separator::Missing;
+    };
+    if a >= hi - tol {
+        Separator::Missing
+    } else if a <= lo + tol && b >= hi - tol {
         Separator::Full
     } else {
         Separator::Partial
@@ -1258,8 +1369,11 @@ struct GridTopology {
 fn drawn_topology(rowys: &[f64], colxs: &[f64], h: &[Rule], v: &[Rule]) -> GridTopology {
     let (nr, nc) = (rowys.len() - 1, colxs.len() - 1);
     let mut sets = RuleSets::new(nr * nc);
-    let hsep = |r: usize, c: usize| separator(h, rowys[r], colxs[c], colxs[c + 1]);
-    let vsep = |r: usize, c: usize| separator(v, colxs[c], rowys[r + 1], rowys[r]);
+    let horizontal_axes: Vec<_> = rowys.iter().rev().copied().collect();
+    let hintervals = axis_intervals(h, &horizontal_axes);
+    let vintervals = axis_intervals(v, colxs);
+    let hsep = |r: usize, c: usize| interval_separator(&hintervals[nr - r], colxs[c], colxs[c + 1]);
+    let vsep = |r: usize, c: usize| interval_separator(&vintervals[c], rowys[r + 1], rowys[r]);
     for r in 0..nr {
         for c in 0..nc {
             if c + 1 < nc && vsep(r, c + 1) == Separator::Missing {
@@ -1304,6 +1418,35 @@ fn drawn_topology(rowys: &[f64], colxs: &[f64], h: &[Rule], v: &[Rule]) -> GridT
     }
     GridTopology { owner, spans }
 }
+// Collinear pieces are one separator even when a short intermediate
+// subpath never touches a perpendicular line. Keep observed intervals;
+// union only connectivity, not a guessed interior or missing stripe.
+fn join_collinear(rules: &[Rule], offset: usize, sets: &mut RuleSets, pairs: &mut usize) -> bool {
+    let mut order: Vec<_> = (0..rules.len()).collect();
+    order.sort_by(|&i, &j| {
+        rules[i]
+            .0
+            .total_cmp(&rules[j].0)
+            .then(rules[i].1.total_cmp(&rules[j].1))
+    });
+    for (p, &i) in order.iter().enumerate() {
+        let (axis, a, b) = rules[i];
+        for &j in &order[p + 1..] {
+            let (next, c, d) = rules[j];
+            if next - axis > 1. {
+                break;
+            }
+            *pairs = pairs.saturating_add(1);
+            if *pairs > MAX_RULE_PAIR_CHECKS {
+                return false;
+            }
+            if c <= b + JOIN_RULE_TOL && d >= a - JOIN_RULE_TOL {
+                sets.join(offset + i, offset + j)
+            }
+        }
+    }
+    true
+}
 fn ruled_candidates(lines: &[Line], h: &[Rule], v: &[Rule]) -> Vec<Cand> {
     let mut out = Vec::new();
     if h.len().saturating_add(v.len()) > MAX_RULES {
@@ -1315,6 +1458,11 @@ fn ruled_candidates(lines: &[Line], h: &[Rule], v: &[Rule]) -> Vec<Cand> {
     let mut dsu = RuleSets::new(h.len() + v.len());
     let mut active = vec![false; h.len() + v.len()];
     let mut pairs = 0usize;
+    if !join_collinear(&h, 0, &mut dsu, &mut pairs)
+        || !join_collinear(&v, h.len(), &mut dsu, &mut pairs)
+    {
+        return out;
+    }
     for (i, &(y, x0, x1)) in h.iter().enumerate() {
         let lo = v.partition_point(|r| r.0 < x0 - JOIN_RULE_TOL);
         let hi = v.partition_point(|r| r.0 <= x1 + JOIN_RULE_TOL);
@@ -1331,20 +1479,27 @@ fn ruled_candidates(lines: &[Line], h: &[Rule], v: &[Rule]) -> Vec<Cand> {
             }
         }
     }
-    let mut components = vec![(Vec::new(), Vec::new()); active.len()];
+    let mut rooted = vec![false; active.len()];
+    for (i, &yes) in active.iter().enumerate() {
+        if yes {
+            rooted[dsu.find(i)] = true
+        }
+    }
+    let mut components = std::collections::BTreeMap::<usize, (Vec<Rule>, Vec<Rule>)>::new();
     for (i, &r) in h.iter().enumerate() {
-        if active[i] {
-            components[dsu.find(i)].0.push(r)
+        let root = dsu.find(i);
+        if rooted[root] {
+            components.entry(root).or_default().0.push(r)
         }
     }
     for (j, &r) in v.iter().enumerate() {
-        let k = h.len() + j;
-        if active[k] {
-            components[dsu.find(k)].1.push(r)
+        let root = dsu.find(h.len() + j);
+        if rooted[root] {
+            components.entry(root).or_default().1.push(r)
         }
     }
     let mut found = false;
-    for (hh, vv) in components {
+    for (_, (hh, vv)) in components {
         let mut ys = cluster_coords(hh.iter().map(|r| r.0).collect(), 3.);
         let xs = cluster_coords(vv.iter().map(|r| r.0).collect(), 3.);
         if ys.len() < 3 || xs.len() < 3 {
@@ -3884,5 +4039,73 @@ mod drawn_grid_regressions {
         let (h, v) = extract_rules(b"0 0 200 200 re W n 0 0 m 50 0 l 50 50 l s");
         assert_eq!(h, vec![(0., 0., 50.)]);
         assert_eq!(v, vec![(50., 0., 50.)]);
+    }
+}
+
+#[cfg(test)]
+mod paint_rule_regressions {
+    use super::*;
+    #[test]
+    fn pure_area_fill_is_not_outline_and_thin_stripe_is_one_rule() {
+        let (h,v)=extract_rules(b"10 10 80 20 re f 12 12 76 16 re f* 10 10 80 0.5 re 90 10 0.5 20 re f* 10 30 80 20 re B");
+        assert_eq!(h, vec![(10.25, 10., 90.), (30., 10., 90.), (50., 10., 90.)]);
+        assert_eq!(v, vec![(90.25, 10., 30.), (90., 30., 50.), (10., 30., 50.)]);
+    }
+    #[test]
+    fn implicit_fill_close_and_nonrectangular_path() {
+        let (h, v) = extract_rules(b"10 10 m 100 10 l 100 11 l 10 11 l f 0 0 m 20 0 l 10 1 l f");
+        assert_eq!(h, vec![(10.5, 10., 100.)]);
+        assert!(v.is_empty());
+    }
+    #[test]
+    fn collinear_inner_fragment_joins_its_observed_separator() {
+        let rules = [
+            (30., 0., 10.),
+            (30., 10.5, 20.),
+            (30., 20., 30.),
+            (50., 0., 30.),
+        ];
+        let mut d = RuleSets::new(rules.len());
+        let mut pairs = 0;
+        assert!(join_collinear(&rules, 0, &mut d, &mut pairs));
+        assert_eq!(d.find(0), d.find(2));
+        assert_ne!(d.find(0), d.find(3));
+        let iv = axis_intervals(&rules, &[30., 50.]);
+        assert!(matches!(
+            interval_separator(&iv[0], 0., 30.),
+            Separator::Full
+        ));
+        assert!(matches!(
+            interval_separator(&iv[0], 35., 45.),
+            Separator::Missing
+        ));
+        assert!(matches!(
+            interval_separator(&iv[0], 20., 40.),
+            Separator::Partial
+        ));
+    }
+    #[test]
+    fn indexed_interval_coverage_independent_of_rule_order_and_duplicate() {
+        let a = [
+            (10., 0., 8.),
+            (10., 8.5, 20.),
+            (10., 30., 40.),
+            (20., 0., 40.),
+        ];
+        let b = [a[3], a[2], a[0], a[1], a[0], a[3]];
+        let axes = [10., 20.];
+        let x = axis_intervals(&a, &axes);
+        let y = axis_intervals(&b, &axes);
+        assert_eq!(x, y);
+        for i in 0..2 {
+            for lo in 0..40 {
+                for hi in lo + 5..=45 {
+                    assert!(
+                        interval_separator(&x[i], lo as f64, hi as f64)
+                            == interval_separator(&y[i], lo as f64, hi as f64)
+                    );
+                }
+            }
+        }
     }
 }
