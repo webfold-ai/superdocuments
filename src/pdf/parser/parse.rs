@@ -1577,6 +1577,73 @@ fn drawn_topology(rowys: &[f64], colxs: &[f64], h: &[Rule], v: &[Rule]) -> GridT
         basis: GridBasis::Drawn,
     }
 }
+// Raster topology adapter: only fully classified continuous-ink/clear corridors
+// are passed here. Reuse native rectangular ownership without changing it.
+pub(crate) fn raster_partition(
+    ys: &[u32],
+    xs: &[u32],
+    horizontal: &[bool],
+    vertical: &[bool],
+) -> Option<Vec<(usize, usize, usize, usize)>> {
+    let nr = ys.len().checked_sub(1)?;
+    let nc = xs.len().checked_sub(1)?;
+    if nr < 2
+        || nc < 2
+        || nr.checked_mul(nc)? > 600
+        || ys
+            .windows(2)
+            .any(|z| z[1].checked_sub(z[0]).is_none_or(|d| d < 8))
+        || xs
+            .windows(2)
+            .any(|z| z[1].checked_sub(z[0]).is_none_or(|d| d < 8))
+        || horizontal.len() != (nr + 1) * nc
+        || vertical.len() != nr * (nc + 1)
+        || !(0..nc).all(|c| horizontal[c] && horizontal[nr * nc + c])
+        || !(0..nr).all(|r| vertical[r * (nc + 1)] && vertical[r * (nc + 1) + nc])
+    {
+        return None;
+    }
+    // Raster Y increases down; the native parser's drawn topology uses PDF Y-up.
+    let rowys: Vec<_> = ys.iter().map(|&y| -(y as f64)).collect();
+    let colxs: Vec<_> = xs.iter().map(|&x| x as f64).collect();
+    let mut h = Vec::new();
+    let mut v = Vec::new();
+    for r in 0..=nr {
+        for c in 0..nc {
+            if horizontal[r * nc + c] {
+                h.push((rowys[r], colxs[c], colxs[c + 1]));
+            }
+        }
+    }
+    for r in 0..nr {
+        for c in 0..=nc {
+            if vertical[r * (nc + 1) + c] {
+                v.push((colxs[c], rowys[r + 1], rowys[r]));
+            }
+        }
+    }
+    let t = drawn_topology(&rowys, &colxs, &h, &v);
+    // The vector partition leaves a nonrectangular/ambiguous merge unmerged.
+    // Do not present those default singleton cells as raster knowledge.
+    for r in 0..nr {
+        for c in 0..nc {
+            let k = r * nc + c;
+            if c + 1 < nc && ((t.owner[k] != t.owner[k + 1]) != vertical[r * (nc + 1) + c + 1]) {
+                return None;
+            }
+            if r + 1 < nr && ((t.owner[k] != t.owner[k + nc]) != horizontal[(r + 1) * nc + c]) {
+                return None;
+            }
+        }
+    }
+    Some(
+        (0..nr * nc)
+            .filter(|&k| t.owner[k] == k)
+            .map(|k| (k / nc, k % nc, t.spans[k].0, t.spans[k].1))
+            .collect(),
+    )
+}
+
 // Collinear pieces are one separator even when a short intermediate
 // subpath never touches a perpendicular line. Keep observed intervals;
 // union only connectivity, not a guessed interior or missing stripe.

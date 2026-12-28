@@ -35,6 +35,7 @@ pub mod inflate;
 mod native_jpeg;
 mod parse;
 pub(crate) use parse::NativeRaster;
+pub(crate) use parse::raster_partition;
 pub use parse::{
     NativePagePaintError, NativePagePaintEvidence, NativeTextPlacement, NativeTextRun,
     NativeTextRunError, PageGeometry,

@@ -132,3 +132,31 @@ recognizer, complex layout, or table topology success; each stage retains
 explicit refusal behavior and the original source identity. The synthetic
 JPEG tests check exact decoded pixels, source/raster provenance, bounds and
 conservative refusals; they are not real-document recognition metrics.
+
+## Raster table geometry evidence (experimental, not mounted)
+
+The opt-in `pdf::raster_table_topology::inspect` accepts an explicitly scoped
+native Raster/PixelBox and the existing cooperative Budget. It discovers only
+observed thin orthogonal source-pixel runs, records continuous ink, clear tested
+interior corridors and ambiguous edges separately, and uses the same native
+drawn-separator rectangular partition after all outer and interior evidence is
+qualified. No cells are proposed for open/dangling, partial or nonrectangular
+components. A clear corridor in raster ink is not proof of an intentional
+merged cell: the result remains a geometric candidate. No layout detector,
+text recognition, semantic header roles, default graph route or PDF point
+transform is implied.
+
+The evidence's source-raster SHA256 binds its pixels. The Wirefold **binary**
+receipt preserves unknown cell contents and source-PDF binding as Unknown;
+surfaces that cannot represent Unknown must not be treated as authoritative.
+Existing AST Cell/Table assembly requires separate source-qualified contents
+for every candidate span, in order; no synthetic empty/recognized text is
+generated. A future mount must bind actual PDF image identity, transforms and
+recognition outcomes before exposing a document table.
+
+`cargo test --locked -p superdocuments --test raster_table_topology` exercises
+independently authored closed, merged, partial, open, nonrectangular, source
+coordinate and refusal/receipt controls. The standalone qualification harness
+used the actual source modules and exact pinned native dependencies, plus
+independent Framefold raster and Ruler outline fixtures; it was not a full
+Superdocuments Cargo build or a real-document accuracy comparison.

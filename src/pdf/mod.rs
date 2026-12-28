@@ -18,6 +18,7 @@ pub mod native_ocr;
 pub mod page_profile;
 pub mod page_walker;
 pub mod parser;
+pub mod raster_table_topology;
 pub mod transcode_populator;
 
 /// Bound parser input before scanning attacker-controlled bytes.
