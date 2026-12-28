@@ -1,0 +1,25 @@
+[package]
+name = "superdocuments-indic-reference"
+version = "0.1.0"
+edition = "2024"
+publish = false
+autobins = false
+license = "Apache-2.0"
+description = "Pinned vendor graph reference OCR benchmark, not a production engine"
+
+[workspace]
+
+[[bin]]
+name = "indic-reference"
+path = "src/reference.rs"
+
+[[bin]]
+name = "paddle-gujarati-stem"
+path = "src/paddle_gujarati.rs"
+
+[dependencies]
+apeiron = { git = "https://github.com/webfold-ai/apeiron", tag = "v0.2.0", default-features = false }
+wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "2e45322947c5883f6202728778f16807feb873af", default-features = false, features = ["syntax"] }
+ort = { version = "=2.0.0-rc.9", default-features = false, features = ["load-dynamic"] }
+ort-sys = { version = "=2.0.0-rc.9", default-features = false, features = ["load-dynamic"] }
+unicode-normalization = "=0.1.25"

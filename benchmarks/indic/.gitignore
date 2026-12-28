@@ -1,0 +1,13 @@
+/target/
+/data/
+/guj/
+/glyphly/
+/ben/
+/corpus/
+*.onnx
+*.pdiparams
+*.pgm
+
+/receipts/
+/results/
+*.partial
