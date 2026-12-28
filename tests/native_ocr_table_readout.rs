@@ -130,3 +130,22 @@ fn actual_transcode_jpeg_merged_frame() {
     assert_eq!(o.readout().geometry().spans().len(),3);
     assert_eq!(o.readout().status(),&TableReadoutStatus::ObservedLines);
 }
+
+#[test]
+fn mixed_page_detector_lines_do_not_discard_table_evidence() {
+    let pdf = fixture(&pixels(false), "DeviceGray", "", PAINT);
+    let (out,d,r)=run(&pdf, vec![b(1,1,12,7), b(25,40,60,46), b(25,25,60,31), b(1,148,100,154)],1);
+    let o=out.unwrap();
+    assert_eq!((d,r),(1,2));
+    assert_eq!(o.readout().status(), &TableReadoutStatus::ObservedLines);
+    assert_eq!(o.readout().outside_line_count(),Some(2));
+    assert_eq!(o.readout().observed_lines()[0].as_ref().unwrap()[0].rect,b(25,25,60,31));
+    assert_eq!(o.readout().observed_lines()[0].as_ref().unwrap()[1].rect,b(25,40,60,46));
+    assert_eq!(o.readout().observed_lines()[1],None);
+    let (out,d,r)=run(&pdf,vec![b(1,1,12,7),b(1,12,30,18)],1);
+    assert_eq!((d,r),(1,0));
+    let out=out.unwrap();
+    assert_eq!(out.readout().status(), &TableReadoutStatus::Refused("unowned_or_crossing_line"));
+    assert!(out.readout().observed_lines().iter().all(Option::is_none));
+}
+

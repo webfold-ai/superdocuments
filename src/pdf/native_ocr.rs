@@ -383,6 +383,7 @@ impl Output {
 }
 
 // Source-admission entry. Existing default graph path remains unchanged.
+mod table_ownership;
 mod table_cells;
 pub use table_cells::{ObservedCellLine, TableCellReadout, TableReadoutStatus};
 
@@ -500,7 +501,8 @@ impl SourceBoundTableReadout {
 /// Explicitly requested, source-bound raster table region. Existing PDF
 /// direct-image paint/transform/decoder admission is not weakened; no fallback
 /// to arbitrary embedded images or generic graph/Markdown projection.
-/// Detectors must provide qualified line boxes owned by this region. This is
+/// Detector lines provably disjoint from the outer rules are ignored; any line
+/// intersecting the table must be qualified to exactly one cell. This is
 /// not a claim that the detector found every line or that every cell is empty.
 pub fn extract_pdf_table_readout(
     bytes: &[u8],
@@ -581,3 +583,4 @@ pub fn extract_pdf_table_readout(
         })
     })?
 }
+

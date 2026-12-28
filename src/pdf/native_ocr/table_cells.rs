@@ -2,6 +2,7 @@
 //! The existing detector supplies line rectangles; the existing recognizer
 //! borrows only admitted line rows. Unknown/partial cell text is never promoted
 //! to a completed PDF or AST table. PDF source binding is the parent API's job.
+use super::table_ownership::{group_lines, CellInterior};
 use super::{valid_id, Budget, Detector, Limits, LineRaster, PixelBox, Raster, Recognizer};
 use crate::pdf::raster_table_topology::{Disposition, TableEvidence};
 
@@ -25,6 +26,7 @@ pub struct TableCellReadout {
     lines: Vec<Option<Vec<ObservedCellLine>>>,
     detector: Option<String>,
     recognizer: Option<String>,
+    outside_line_count: Option<usize>,
 }
 impl TableCellReadout {
     pub fn geometry(&self) -> &TableEvidence {
@@ -42,6 +44,11 @@ impl TableCellReadout {
     }
     pub fn recognizer_identity(&self) -> Option<&str> {
         self.recognizer.as_deref()
+    }
+    /// Validated lines provably disjoint from the actual rule enclosure.
+    /// None means full ownership classification was not completed.
+    pub fn outside_line_count(&self) -> Option<usize> {
+        self.outside_line_count
     }
     pub fn receipt_term(&self) -> wirefold::codec::syntax::SyntaxTerm {
         use wirefold::codec::syntax::{Atom, SyntaxTerm as T};
@@ -105,6 +112,11 @@ impl TableCellReadout {
                 "recognizer".into(),
                 self.recognizer.as_deref().map_or(T::Unknown, txt),
             ),
+            (
+                "outside_line_count".into(),
+                self.outside_line_count
+                    .map_or(T::Unknown, |n| T::B(Atom::Num(n.to_string()))),
+            ),
             ("cells".into(), cells),
             ("table_content_complete".into(), T::Unknown),
             ("table_semantics".into(), T::Unknown),
@@ -119,14 +131,6 @@ fn view<'a>(r: &Raster<'a>) -> Raster<'a> {
         pixels: r.pixels,
     }
 }
-fn interior(cell: PixelBox, line: PixelBox) -> bool {
-    // A box touching a separating rule is not safely owned by either cell.
-    line.left > cell.left
-        && line.right < cell.right
-        && line.top > cell.top
-        && line.bottom < cell.bottom
-}
-
 /// This bridge is crate-private. Call only with an actually admitted source
 /// raster; it verifies the geometry's exact raster digest before any stage.
 pub(super) fn read_table_candidate(
@@ -143,6 +147,7 @@ pub(super) fn read_table_candidate(
         status: TableReadoutStatus::GeometryUnresolved,
         detector: None,
         recognizer: None,
+        outside_line_count: None,
     };
     if budget.expired() {
         out.status = TableReadoutStatus::Refused("deadline");
@@ -184,42 +189,44 @@ pub(super) fn read_table_candidate(
         if boxes.is_empty() || boxes.len() > limits.lines_per_page {
             return Err("line_count");
         }
-        let mut grouped = vec![Vec::<PixelBox>::new(); out.geometry.spans().len()];
-        let mut crop = 0usize;
-        // Qualify ALL boxes before calling the recognizer. A full-page detector
-        // that cannot isolate the chosen table region refuses this bridge.
-        for b in boxes {
-            if budget.expired() {
-                return Err("deadline");
-            }
-            if b.left >= b.right
-                || b.top >= b.bottom
-                || b.right > raster.width
-                || b.bottom > raster.height
-            {
-                return Err("invalid_line_box");
-            }
-            let mut owners = out
-                .geometry
-                .spans()
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| interior(s.rect, b));
-            let (i, _) = owners.next().ok_or("unowned_or_crossing_line")?;
-            if owners.next().is_some() {
-                return Err("ambiguous_cell_owner");
-            }
-            // Preserve the detector's line order only when it is vertically
-            // disjoint in this cell. No guessed ordering of overlapping parts.
-            if grouped[i].last().is_some_and(|p| p.bottom > b.top) {
-                return Err("ambiguous_cell_line_order");
-            }
-            grouped[i].push(b);
-            crop = crop
-                .checked_add((b.right - b.left) as usize * (b.bottom - b.top) as usize)
-                .filter(|&n| n <= limits.crop_pixels_per_page)
-                .ok_or("crop_limit")?;
+        let rows = out.geometry.row_bands();
+        let cols = out.geometry.col_bands();
+        let enclosure = PixelBox {
+            left: cols.first().ok_or("geometry_bands")?.start,
+            right: cols.last().ok_or("geometry_bands")?.end,
+            top: rows.first().ok_or("geometry_bands")?.start,
+            bottom: rows.last().ok_or("geometry_bands")?.end,
+        };
+        let interiors: Vec<_> = out
+            .geometry
+            .spans()
+            .iter()
+            .map(|s| {
+                Ok(CellInterior {
+                    span: s.rect,
+                    clear: PixelBox {
+                        left: cols.get(s.col_start).ok_or("geometry_bands")?.end,
+                        right: cols.get(s.col_end).ok_or("geometry_bands")?.start,
+                        top: rows.get(s.row_start).ok_or("geometry_bands")?.end,
+                        bottom: rows.get(s.row_end).ok_or("geometry_bands")?.start,
+                    },
+                })
+            })
+            .collect::<Result<_, &'static str>>()?;
+        let grouped = group_lines(
+            raster.width,
+            raster.height,
+            enclosure,
+            &interiors,
+            boxes,
+            limits.crop_pixels_per_page,
+            budget,
+        )?;
+        out.outside_line_count = Some(grouped.outside_count);
+        if grouped.by_cell.iter().all(Vec::is_empty) {
+            return Err("no_owned_lines");
         }
+        let grouped = grouped.by_cell;
         let mut remaining = limits.output_bytes;
         let mut local = vec![None; grouped.len()];
         for (cell, boxes) in grouped.into_iter().enumerate() {
@@ -397,7 +404,6 @@ mod tests {
             vec![b(70, 100, 90, 110)],
             vec![b(16, 25, 60, 31)],
             vec![b(25, 25, 60, 31), b(25, 25, 60, 31)],
-            vec![b(25, 40, 60, 46), b(25, 25, 60, 31)],
             vec![b(30, 30, 30, 31)],
             vec![],
             vec![b(1, 1, 5, 5)],
@@ -407,6 +413,54 @@ mod tests {
             assert_eq!((d, r), (1, 0));
             assert!(o.observed_lines().iter().all(Option::is_none));
         }
+    }
+    #[test]
+    fn mixed_page_lines_are_only_ignored_when_disjoint_from_actual_outer_rules() {
+        let p = pixels();
+        let boxes = vec![
+            b(1, 1, 12, 12),
+            b(25, 40, 60, 46),
+            b(25, 25, 60, 31),
+            b(1, 148, 100, 154),
+        ];
+        let (o, d, r) = run(
+            &p,
+            boxes,
+            None,
+            Limits {
+                crop_pixels_per_page: 420,
+                ..Limits::default()
+            },
+        );
+        assert_eq!((d, r), (1, 2));
+        assert_eq!(o.status(), &TableReadoutStatus::ObservedLines);
+        assert_eq!(o.outside_line_count(), Some(2));
+        assert_eq!(
+            o.observed_lines()[0]
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|l| l.rect)
+                .collect::<Vec<_>>(),
+            [b(25, 25, 60, 31), b(25, 40, 60, 46)]
+        );
+        let (o, _, r) = run(&p, vec![b(1, 1, 12, 12)], None, Limits::default());
+        assert_eq!(r, 0);
+        assert_eq!(o.status(), &TableReadoutStatus::Refused("no_owned_lines"));
+        assert_eq!(o.outside_line_count(), Some(1));
+        assert!(o.observed_lines().iter().all(Option::is_none));
+        let (o, _, r) = run(
+            &p,
+            vec![b(1, 1, 12, 12), b(1, 12, 30, 17)],
+            None,
+            Limits::default(),
+        );
+        assert_eq!(r, 0);
+        assert_eq!(
+            o.status(),
+            &TableReadoutStatus::Refused("unowned_or_crossing_line")
+        );
+        assert_eq!(o.outside_line_count(), None);
     }
     #[test]
     fn stage_failure_and_budget_are_atomic() {
