@@ -206,47 +206,14 @@ fn table_page_numbers(item: &TableItem) -> Vec<i64> {
 /// A table as a grid of rows: each cell placed at its start column, spans left
 /// as empty cells, missing cells empty.
 pub(crate) fn table_grid(item: &TableItem) -> Vec<Vec<String>> {
-    let cells: Vec<&Value> = item.data.table_cells.iter().flatten().collect();
-    let row_count = item
-        .data
-        .num_rows
-        .unwrap_or_else(|| {
-            cells
-                .iter()
-                .filter_map(|c| c.get("start_row_offset_idx").and_then(Value::as_i64))
-                .max()
-                .map(|m| m + 1)
-                .unwrap_or(0)
-        })
-        .max(0) as usize;
-    let col_count = item
-        .data
-        .num_cols
-        .unwrap_or_else(|| {
-            cells
-                .iter()
-                .filter_map(|c| c.get("start_col_offset_idx").and_then(Value::as_i64))
-                .max()
-                .map(|m| m + 1)
-                .unwrap_or(0)
-        })
-        .max(0) as usize;
-    let mut grid = vec![vec![String::new(); col_count]; row_count];
-    for cell in cells {
-        let row = cell
-            .get("start_row_offset_idx")
-            .and_then(Value::as_i64)
-            .unwrap_or(0)
-            .max(0) as usize;
-        let col = cell
-            .get("start_col_offset_idx")
-            .and_then(Value::as_i64)
-            .unwrap_or(0)
-            .max(0) as usize;
-        let text = cell.get("text").and_then(Value::as_str).unwrap_or("");
-        if let Some(slot) = grid.get_mut(row).and_then(|r| r.get_mut(col)) {
-            *slot = text.to_string();
-        }
+    let index = match super::table_index::TableIndex::new(&item.data) {
+        Ok(index) => index,
+        Err(_) => return vec![vec!["[Invalid table topology]".into()]],
+    };
+    let (rows, cols) = index.dimensions();
+    let mut grid = vec![vec![String::new(); cols]; rows];
+    for cell in index.cells() {
+        grid[cell.row][cell.col] = cell.text().to_string();
     }
     grid
 }
@@ -979,15 +946,39 @@ impl Visitor for HtmlVisitor<'_> {
 
     fn table(&mut self, item: &TableItem) {
         self.page_for(table_page_numbers(item));
-        let grid = table_grid(item);
+        let index = match super::table_index::TableIndex::new(&item.data) {
+            Ok(index) => index,
+            Err(_) => {
+                let _ = writeln!(self.slot(), "<p>[Invalid table topology]</p>");
+                return;
+            }
+        };
         let header_rows = table_header_rows(item);
         let slot = self.slot();
+        let (rows, cols) = index.dimensions();
         let _ = writeln!(slot, "<table>");
-        for (index, row) in grid.iter().enumerate() {
-            let tag = if index < header_rows { "th" } else { "td" };
+        for row in 0..rows {
+            let tag = if row < header_rows { "th" } else { "td" };
             let _ = write!(slot, "<tr>");
-            for cell in row {
-                let _ = write!(slot, "<{tag}>{}</{tag}>", html_escape(cell));
+            let mut col = 0;
+            while col < cols {
+                if let Some(owner) = index.owner(row, col) {
+                    let cell = index.cells()[owner];
+                    if row == cell.row && col == cell.col {
+                        let _ = write!(slot, "<{tag}");
+                        if cell.end_row - cell.row > 1 {
+                            let _ = write!(slot, " rowspan=\"{}\"", cell.end_row - cell.row);
+                        }
+                        if cell.end_col - cell.col > 1 {
+                            let _ = write!(slot, " colspan=\"{}\"", cell.end_col - cell.col);
+                        }
+                        let _ = write!(slot, ">{}</{tag}>", html_escape(cell.text()));
+                    }
+                    col = cell.end_col;
+                } else {
+                    let _ = write!(slot, "<{tag}></{tag}>");
+                    col += 1;
+                }
             }
             let _ = writeln!(slot, "</tr>");
         }
@@ -1315,5 +1306,46 @@ mod tests {
     #[test]
     fn html_escapes() {
         assert_eq!(html_escape("<a & \"b\">"), "&lt;a &amp; &quot;b&quot;&gt;");
+    }
+}
+#[cfg(test)]
+mod table_topology_tests {
+    use super::*;
+    use serde_json::json;
+    fn document(overlap: bool) -> DoclingDocument {
+        let mut values = vec![
+            json!({"start_row_offset_idx":0,"end_row_offset_idx":2,"start_col_offset_idx":0,"end_col_offset_idx":2,"row_span":2,"col_span":2,"text":"A & 中"}),
+        ];
+        values.push(json!({"start_row_offset_idx":1,"end_row_offset_idx":2,"start_col_offset_idx":if overlap {1} else {2},"end_col_offset_idx":3,"text":"B"}));
+        serde_json::from_value(json!({"schema_name":"DoclingDocument","version":"1.13.0","name":"fixture","body":{"self_ref":"#/body","children":[{"$ref":"#/tables/0"}]},"tables":[{"self_ref":"#/tables/0","parent":{"$ref":"#/body"},"label":"table","data":{"num_rows":2,"num_cols":3,"table_cells":values}}]})).unwrap()
+    }
+    #[test]
+    fn merged_cell_is_rendered_once_with_spans() {
+        let doc = document(false);
+        let table = &doc.tables.as_ref().unwrap()[0];
+        assert_eq!(
+            table_grid(table),
+            vec![vec!["A & 中", "", ""], vec!["", "", "B"]]
+        );
+        let pages = html_split_page(&doc);
+        let output = &pages[0].html;
+        assert!(output.contains("<td rowspan=\"2\" colspan=\"2\">A &amp; 中</td>"));
+        assert_eq!(output.matches("A &amp; 中").count(), 1);
+        assert!(!output.contains("[Invalid table topology]"));
+        assert!(!crate::docling::labels::validate(&doc)
+            .iter()
+            .any(|e| e.contains("table cell")));
+    }
+    #[test]
+    fn overlapping_grid_fails_closed() {
+        let doc = document(true);
+        let table = &doc.tables.as_ref().unwrap()[0];
+        assert_eq!(table_grid(table), vec![vec!["[Invalid table topology]"]]);
+        let output = &html_split_page(&doc)[0].html;
+        assert!(output.contains("[Invalid table topology]"));
+        assert!(!output.contains("A &amp; 中"));
+        assert!(crate::docling::labels::validate(&doc)
+            .iter()
+            .any(|e| e.contains("overlapping table cell")));
     }
 }

@@ -158,6 +158,9 @@ pub fn validate(doc: &DoclingDocument) -> Vec<String> {
     for (i, t) in doc.tables.iter().flatten().enumerate() {
         let v = serde_json::to_value(t).unwrap_or_default();
         check_label(&v, false, &format!("tables[{i}]"), &mut errors);
+        if let Err(error) = super::table_index::TableIndex::new(&t.data) {
+            errors.push(format!("tables[{i}]: {error}"));
+        }
     }
     for (i, p) in doc.pictures.iter().flatten().enumerate() {
         let v = serde_json::to_value(p).unwrap_or_default();
