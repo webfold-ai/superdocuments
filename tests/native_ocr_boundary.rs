@@ -321,3 +321,33 @@ fn direct_paint_conservative_refusals() {
         assert!(o.evidence.is_empty());
     }
 }
+
+#[test]
+fn original_born_digital_pdf_retains_native_text_and_never_invokes_ocr() {
+    let pdf = include_bytes!("fixtures/reportlab-invoice.pdf");
+    let expected = superdocuments::pdf::extract_pages_markdown(pdf).unwrap();
+    let mut d = det();
+    let mut r = rec();
+    let output = extract_pdf_graph(
+        pdf,
+        "tenant.test",
+        Limits::default(),
+        Some(&mut d),
+        Some(&mut r),
+    )
+    .unwrap();
+    assert!(!expected.is_empty());
+    assert!(output.pages.iter().all(|p| *p == Status::BornDigital));
+    assert_eq!((d.calls, r.calls), (0, 0));
+    assert!(output.evidence.is_empty());
+    for (page, text) in output.graph.pages.iter().zip(&expected) {
+        assert_eq!(
+            page.regions
+                .iter()
+                .flat_map(|r| &r.spans)
+                .map(|s| s.text.as_str())
+                .collect::<String>(),
+            *text
+        );
+    }
+}

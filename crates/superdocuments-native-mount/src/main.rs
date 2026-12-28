@@ -1,13 +1,15 @@
+mod bands;
 use ocr_pretrained_admission::{AdmittedModel, ModelKind, PinnedDictionary, PreparedModel};
 use std::{fs, time::Instant};
 use superdocuments::pdf::native_ocr::{
     self, Budget, Detector, Limits, LineRaster, PixelBox, Raster, Recognizer, StageRefusal, Status,
 };
-struct SingleBand<'a> {
+struct HorizontalBands<'a> {
     model: PreparedModel<'a>,
     id: String,
+    single_band: bool,
 }
-impl Detector for SingleBand<'_> {
+impl Detector for HorizontalBands<'_> {
     fn identity(&self) -> &str {
         &self.id
     }
@@ -60,61 +62,15 @@ impl Detector for SingleBand<'_> {
         if budget.expired() {
             return Err(StageRefusal);
         }
-        // Qualification adapter admits a declared single-line printed raster only.
-        // Actual threshold .2 and score .4; reject separate vertical bands or large horizontal gaps.
-        let (mut l, mut rr, mut top, mut bot, mut last_y) = (dw, 0, dh, 0, None);
-        let mut occupied_x = vec![false; dw];
-        let mut score = 0.;
-        let mut count = 0usize;
-        for (y, row) in z.chunks_exact(dw).enumerate() {
-            let mut hit = false;
-            for (x, &v) in row.iter().enumerate() {
-                if v > 0.2 {
-                    l = l.min(x);
-                    rr = rr.max(x + 1);
-                    top = top.min(y);
-                    bot = bot.max(y + 1);
-                    hit = true;
-                    occupied_x[x] = true;
-                    score += v as f64;
-                    count += 1;
-                }
-            }
-            if hit {
-                if last_y.is_some_and(|p| y - p > 3) {
-                    return Err(StageRefusal);
-                }
-                last_y = Some(y);
-            }
-        }
-        if l >= rr
-            || top >= bot
-            || count == 0
-            || score / (count as f64) < 0.4
-            || rr - l < 2 * (bot - top)
-        {
-            return Err(StageRefusal);
-        }
-        let mut gap = 0usize;
-        for &seen in &occupied_x[l..rr] {
-            if seen {
-                gap = 0
-            } else {
-                gap += 1;
-                if gap > 2 * (bot - top) {
-                    return Err(StageRefusal);
-                }
-            }
-        }
-        let d = (((rr - l) * (bot - top)) as f64 * 1.4 / (2 * ((rr - l) + (bot - top))) as f64)
-            .ceil() as usize;
-        let rect = PixelBox {
-            left: (l.saturating_sub(d) * w / dw) as u32,
-            top: (top.saturating_sub(d) * h / dh) as u32,
-            right: (((rr + d).min(dw) * w).div_ceil(dw)) as u32,
-            bottom: (((bot + d).min(dh) * h).div_ceil(dh)) as u32,
-        };
-        Ok(vec![rect])
+        bands::boxes(
+            &z,
+            dw,
+            dh,
+            w,
+            h,
+            if self.single_band { 1 } else { max_lines },
+            budget,
+        )
     }
 }
 struct Rec<'a> {
@@ -154,8 +110,13 @@ impl Recognizer for Rec<'_> {
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().collect::<Vec<_>>();
-    if args.len() != 7 || args[1] != "qualify-single-band" {
-        return Err("usage: sd-native-ocr-mount qualify-single-band PDF DETECTOR_ONNX RECOGNIZER_ONNX RECOGNIZER_DICTIONARY OUTPUT_DIRECTORY".into());
+    if args.len() != 7
+        || !matches!(
+            args[1].as_str(),
+            "qualify-single-band" | "qualify-horizontal-bands"
+        )
+    {
+        return Err("usage: sd-native-ocr-mount qualify-single-band|qualify-horizontal-bands PDF DETECTOR_ONNX RECOGNIZER_ONNX RECOGNIZER_DICTIONARY OUTPUT_DIRECTORY".into());
     }
     let output = std::path::Path::new(&args[6]);
     fs::create_dir_all(output)?;
@@ -163,12 +124,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rec = fs::read(&args[4])?;
     let dm = AdmittedModel::admit(&det, ModelKind::TinyDetector)?;
     let rm = AdmittedModel::admit_recognizer(&rec)?;
-    let mut d = SingleBand {
-        model: dm.prepare()?,
-        id: format!(
-            "{}:axis-aligned-single-band-qualification-v1",
-            dm.prepare()?.identity()
-        ),
+    let single_band = args[1] == "qualify-single-band";
+    let dp = dm.prepare()?;
+    let variant = if single_band {
+        "axis-aligned-single-band-qualification-v1"
+    } else {
+        "axis-aligned-horizontal-bands-qualification-v1"
+    };
+    let mut d = HorizontalBands {
+        id: format!("{}:{}", dp.identity(), variant),
+        model: dp,
+        single_band,
     };
     let pinned = PinnedDictionary::admit(&fs::read(&args[5])?, rm.kind())?;
     let rp = rm.prepare()?;
