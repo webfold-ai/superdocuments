@@ -1016,31 +1016,29 @@ pub fn convert_path(path: &std::path::Path) -> Result<String, String> {
     }
 }
 
-/// Write-through lift: parse the document and emit Markdown chunks directly to `out`
-/// without materialising a `LiftedDoc` Table layer in between. Cold-path only — the
-/// fold's cache uses `convert_bytes` (which still goes through the String return path
-/// for non-streaming formats and through `LiftedDoc` for streaming ones).
-///
-/// Streaming formats (CSV / DOCX / DOCM / XLSX) write directly to `out` via the
-/// streaming render functions; non-streaming formats fall back to `convert_bytes`
-/// and copy the resulting String into `out` once.
-///
-/// The streaming-law guarantee: the only allocation between input and `out` is the
-/// per-line scratch String for the current cell or paragraph being formatted. No
-/// per-cell Table::put, no per-cell Table::get on the render side, no full
-/// Markdown-String materialisation.
+/// Write-through conversion into `out`. For UTF-8 CSV, the immutable input
+/// is borrowed and read twice: validate the source and determine the widest
+/// row before any output, then render one row at a time. Other formats keep
+/// their existing materializing implementations; UTF-16 CSV uses the legacy
+/// bounded fallback below. An I/O error makes the output provisional.
 pub fn convert_streaming<W: Write>(
     extension: &str,
     data: &[u8],
     out: &mut W,
 ) -> Result<(), String> {
     match extension.to_ascii_lowercase().as_str() {
-        "csv" => {
+        "csv" if is_utf16_csv(data) => {
+            // Legacy decoding is retained, but do not pretend it is an
+            // arbitrary-size streaming reader.
+            if data.len() as u64 > crate::csv_stream::CsvLimits::default().max_input_bytes {
+                return Err("UTF-16 CSV exceeds legacy streaming input quota".into());
+            }
             let decoded = decode_csv(data)?;
             let delimiter = csv_delimiter(&decoded);
             let rows = csv_rows(&decoded, delimiter)?;
             write_csv_rows(&rows, out)
         }
+        "csv" => write_utf8_csv_streaming(data, out),
         // Every other format, including DOCX and XLSX: one implementation (`convert_bytes`), so
         // the streamed output cannot drift from it. Those readers need the whole package
         // (styles, numbering, relationships) before the first line can be written.
@@ -1050,6 +1048,82 @@ pub fn convert_streaming<W: Write>(
             out.write_all(s.as_bytes()).map_err(|e| e.to_string())
         }
     }
+}
+
+fn is_utf16_csv(data: &[u8]) -> bool {
+    data.starts_with(&[0xff, 0xfe]) || data.starts_with(&[0xfe, 0xff])
+}
+
+fn utf8_csv_delimiter(data: &[u8]) -> Result<u8, String> {
+    let text = std::str::from_utf8(data.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(data))
+        .map_err(|e| e.to_string())?;
+    Ok(csv_delimiter(text) as u8)
+}
+
+/// The input slice is immutable across both passes, so a ragged row that
+/// later extends the global table width can never invalidate rendered rows.
+/// For a general non-seekable dataset use CsvRowStream with explicit quotas
+/// and commit only after its complete SHA-256 receipt.
+fn write_utf8_csv_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String> {
+    use crate::csv_stream::{CsvLimits, CsvRowStream};
+    let delimiter = utf8_csv_delimiter(data)?;
+    let limits = CsvLimits::for_slice(data.len());
+    let mut first =
+        CsvRowStream::new(Cursor::new(data), delimiter, limits).map_err(|e| e.to_string())?;
+    let mut cols = 0usize;
+    while let Some(row) = first.next_row().map_err(|e| e.to_string())? {
+        cols = cols.max(row.cells.len());
+    }
+    let receipt = first
+        .complete_receipt()
+        .ok_or("CSV stream incomplete")?
+        .clone();
+    if receipt.rows == 0 {
+        return Ok(());
+    }
+    let mut second =
+        CsvRowStream::new(Cursor::new(data), delimiter, limits).map_err(|e| e.to_string())?;
+    let line_capacity = cols
+        .checked_mul(8)
+        .and_then(|size| size.checked_add(16))
+        .ok_or("CSV line width overflow")?;
+    let mut line = String::new();
+    line.try_reserve(line_capacity).map_err(|e| e.to_string())?;
+    while let Some(row) = second.next_row().map_err(|e| e.to_string())? {
+        line.clear();
+        line.push('|');
+        for col in 0..cols {
+            line.push(' ');
+            push_table_cell(
+                &mut line,
+                row.cells.get(col).map(|c| c.text.as_str()).unwrap_or(""),
+            );
+            line.push_str(" |");
+        }
+        line.push('\n');
+        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        if row.index == 0 {
+            write_csv_separator(&mut line, cols, out)?;
+        }
+    }
+    if second.complete_receipt() != Some(&receipt) {
+        return Err("CSV source receipt mismatch (output provisional)".into());
+    }
+    Ok(())
+}
+
+fn write_csv_separator<W: Write>(
+    line: &mut String,
+    cols: usize,
+    out: &mut W,
+) -> Result<(), String> {
+    line.clear();
+    line.push('|');
+    for _ in 0..cols {
+        line.push_str(" --- |");
+    }
+    line.push('\n');
+    out.write_all(line.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn write_csv_rows<W: Write>(rows: &[Vec<String>], out: &mut W) -> Result<(), String> {
@@ -1097,23 +1171,12 @@ fn write_csv_rows<W: Write>(rows: &[Vec<String>], out: &mut W) -> Result<(), Str
 // `convert_bytes` above is the naive shape: it lifts the document into a `String` on every call,
 // which the AGENTS.md anti-loop rule explicitly forbids for the streaming law.
 //
-// `convert_cached` below is the fold:
-//   1. The seed is BLAKE3(content) + format — two distinct inputs cannot collide.
-//   2. The lift runs once per (hash, format) and writes the parsed state into a hashtrinity
-//      Table addressed by (section, row, col). No rendered Markdown is materialized.
-//   3. The render walks the Table in coordinate order and writes Markdown chunks directly to a
-//      `Write` sink — the full Markdown never lives in a `String`.
-//   4. Warm-path reads are O(1) coordinate lookups followed by `Write`; no ZIP, no XML, no parser.
-//   5. Cold-path (lift) cost is identical to `convert_bytes`; warm-path cost is a hash, a probe,
-//      and an iteration over N cells.
-//
-// Streaming discipline applied:
-//   - ZIP entries are read directly from `zip.by_name(...)`; no `Vec::with_capacity(file.size())`
-//     pre-allocation, no `read_to_end`.
-//   - XML events are consumed one at a time from a `quick_xml::Reader` over the streaming entry.
-//   - The output `Write` is never buffered past a single cell/line; `BufWriter` lives outside.
-//   - Peak RSS during a warm hit is the size of the cached Table (one string per cell), not
-//     the size of the rendered Markdown.
+// CSV cache: keep the lifted sparse values in the existing Apeiron Table.
+// The caller-supplied short identity is an optimization, not collision proof.
+// Use convert_verified for content-addressed inputs: it checks full SHA-256
+// against the immutable bytes, then uses a separate full-width cache key.
+// For an external stream, stage CsvRowStream results until the EOF receipt.
+// Other formats still materialize their existing rendered representation.
 
 // DocFormat is small + Copy so it fits in a Table key without allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1211,30 +1274,17 @@ pub struct LiftedDoc {
     pub row_widths: apeiron::map::hashtrinity::Table<DocCoord, u16>,
 }
 
-/// The fold cache. Two apeiron::map::hashtrinity::Tables:
-///   - `lifted`: streaming formats — the parsed state, rendered streaming.
-///   - `rendered`: non-streaming formats — the cached Markdown `String` directly.
-///
-/// Track F.6: the cache key is a caller-supplied `u64` identity, NOT a BLAKE3
-/// computed inside the lib. The lib never hashes anything; the caller is
-/// responsible for collision-resistance on their workload. The right identity
-/// depends on the workload:
-///
-/// - **server hot path**: a non-crypto fingerprint (xxhash, length-mix, FxHash)
-///   is ~50 ns/call and gives 64 bits of fingerprint; collision probability is
-///   negligible for any realistic cache.
-/// - **persistence / cross-process**: a cryptographic hash (BLAKE3, SHA-256)
-///   when the cache might survive a restart and the same identity must mean
-///   the same bytes; the caller still computes the hash, the lib just stores
-///   the resulting u64.
-/// - **upstream identifier**: an ETag, content-addressed storage key, or a
-///   monotonic sequence number from the upstream system.
-///
-/// The `u64` choice keeps the lookup path branch-free and the hashtable probe
-/// single-cycle; the only work in the hot path is `Table::get` + the render.
+/// The fold cache: streaming CSV lifted in Apeiron Tables; other formats
+/// cache rendered Markdown. The legacy `convert` method trusts a caller's
+/// collision-free identity *within that caller's scope*. It is not suitable
+/// for untrusted or persistent identity. `convert_verified` checks full
+/// SHA-256 before lookup and uses independent full-width keys; it is the
+/// correct content-addressed entrypoint.
 pub struct DocumentCache {
     lifted: apeiron::map::hashtrinity::Table<(u64, u8), Arc<LiftedDoc>>,
     rendered: apeiron::map::hashtrinity::Table<(u64, u8), Arc<String>>,
+    verified_lifted: apeiron::map::hashtrinity::Table<(u128, u128, u8), Arc<LiftedDoc>>,
+    verified_rendered: apeiron::map::hashtrinity::Table<(u128, u128, u8), Arc<String>>,
     hits: u64,
     misses: u64,
 }
@@ -1244,6 +1294,8 @@ impl DocumentCache {
         Self {
             lifted: apeiron::map::hashtrinity::Table::new(),
             rendered: apeiron::map::hashtrinity::Table::new(),
+            verified_lifted: apeiron::map::hashtrinity::Table::new(),
+            verified_rendered: apeiron::map::hashtrinity::Table::new(),
             hits: 0,
             misses: 0,
         }
@@ -1263,10 +1315,8 @@ impl DocumentCache {
     /// any hash; the caller picks whatever u64 identity fits their workload
     /// (see the [`DocumentCache`] docs).
     ///
-    /// Track F.6: this is the only `convert` API on the cache. There is no
-    /// `convert_by_hash` anymore — the caller is responsible for any hashing.
-    /// For one-shot callers who don't have an identity handy, the simplest
-    /// helper is `webfold::document::fingerprint_bytes(data)` below.
+    /// Only use this trusted short-key optimization when the caller controls
+    /// identity and scope; use `convert_verified` for source integrity.
     pub fn convert<W: Write>(
         &mut self,
         identity: u64,
@@ -1301,17 +1351,60 @@ impl DocumentCache {
                 .map_err(|e| e.to_string())
         }
     }
+    /// Verify source bytes against the caller's full SHA-256 receipt before
+    /// lookup. This path never aliases the legacy short-identity cache.
+    /// A wrong expected hash refuses before any output or cache mutation.
+    pub fn convert_verified<W: Write>(
+        &mut self,
+        expected: [u8; 32],
+        extension: &str,
+        data: &[u8],
+        out: &mut W,
+    ) -> Result<(), String> {
+        use sha2::{Digest, Sha256};
+        let actual: [u8; 32] = Sha256::digest(data).into();
+        if actual != expected {
+            return Err("document source SHA-256 mismatch".into());
+        }
+        let format = DocFormat::from_extension(extension)
+            .or_else(|| looks_like_archive(data).then_some(DocFormat::ArxivSource))
+            .ok_or_else(|| format!("unsupported document extension: {extension}"))?;
+        // Exact pinned Apeiron Coord supports u128 and tuples, not arrays.
+        // Both halves retain all 256 bits and Stored compares the full key.
+        let low = u128::from_le_bytes(expected[..16].try_into().map_err(|_| "SHA-256 key width")?);
+        let high = u128::from_le_bytes(expected[16..].try_into().map_err(|_| "SHA-256 key width")?);
+        let key = (low, high, format as u8);
+        if format.is_streaming() {
+            if let Some(arc) = self.verified_lifted.get(&key) {
+                self.hits += 1;
+                render_streaming(arc.as_ref(), out)
+            } else {
+                self.misses += 1;
+                let arc = Arc::new(lift(format, data)?);
+                self.verified_lifted.put(key, arc.clone());
+                render_streaming(arc.as_ref(), out)
+            }
+        } else if let Some(cached) = self.verified_rendered.get(&key) {
+            self.hits += 1;
+            out.write_all(cached.as_bytes()).map_err(|e| e.to_string())
+        } else {
+            self.misses += 1;
+            let rendered = Arc::new(convert_bytes(extension, data)?);
+            self.verified_rendered.put(key, rendered.clone());
+            out.write_all(rendered.as_bytes())
+                .map_err(|e| e.to_string())
+        }
+    }
 }
 
-/// Convenience non-crypto fingerprint for callers that don't already have an
-/// identity. FxHash-style: ~50 ns on 7 KiB inputs, gives 64 bits of
-/// collision-resistance. NOT cryptographic — callers who need verifiable
-/// identity should use BLAKE3 themselves and truncate to `u64`.
+/// FNV-1a convenience fingerprint for trusted short-key caching only.
+/// It is not cryptographic and does not establish collision-free identity.
+/// Use `DocumentCache::convert_verified` with the full SHA-256 receipt.
 pub fn fingerprint_bytes(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325; // FxHash offset basis
+    let mut h: u64 = 0xcbf29ce484222325; // FNV-1a offset basis
     for &b in data {
         h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3); // FxHash prime
+        h = h.wrapping_mul(0x100000001b3); // FNV-1a prime
     }
     h
 }
@@ -1344,38 +1437,86 @@ fn lift(format: DocFormat, data: &[u8]) -> Result<LiftedDoc, String> {
     }
 }
 
-fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
-    let decoded = decode_csv(data)?;
-    let delimiter = csv_delimiter(&decoded);
-    let rows = csv_rows(&decoded, delimiter)?;
-
-    let mut cells: apeiron::map::hashtrinity::Table<DocCoord, String> =
-        apeiron::map::hashtrinity::Table::new();
-    let mut kinds: apeiron::map::hashtrinity::Table<DocCoord, u8> =
-        apeiron::map::hashtrinity::Table::new();
-    let mut order: Vec<DocCoord> = Vec::new();
-    let row_count = row_count(&rows);
-
-    for (row_idx, row) in rows.iter().enumerate() {
-        for (col, value) in row.iter().enumerate() {
-            if value.is_empty() {
-                continue;
-            }
-            let coord = (row_idx as u32, col as u32, 0);
-            cells.put(coord, value.clone());
-            kinds.put(coord, 1);
-            order.push(coord);
+fn append_csv_cache_row(
+    row_idx: u64,
+    row: impl IntoIterator<Item = String>,
+    cells: &mut apeiron::map::hashtrinity::Table<DocCoord, String>,
+    kinds: &mut apeiron::map::hashtrinity::Table<DocCoord, u8>,
+    order: &mut Vec<DocCoord>,
+    max_cols: &mut u16,
+) -> Result<(), String> {
+    let row_idx = u32::try_from(row_idx)
+        .map_err(|_| "CSV cache row coordinate exceeds u32; use csv_stream")?;
+    let before = order.len();
+    let mut width = 0u16;
+    for (col, value) in row.into_iter().enumerate() {
+        let col =
+            u16::try_from(col).map_err(|_| "CSV cache column width exceeds u16; use csv_stream")?;
+        width = col
+            .checked_add(1)
+            .ok_or("CSV cache column width exceeds u16; use csv_stream")?;
+        if value.is_empty() {
+            continue;
         }
+        let coord = (row_idx, u32::from(col), 0);
+        cells.put(coord, value);
+        kinds.put(coord, 1);
+        order.push(coord);
     }
+    *max_cols = (*max_cols).max(width);
+    // Preserve all-empty rows without storing empty cells or padding in the table.
+    if order.len() == before {
+        order.push((row_idx, 0, 0));
+    }
+    Ok(())
+}
 
-    let mut row_widths: apeiron::map::hashtrinity::Table<DocCoord, u16> =
-        apeiron::map::hashtrinity::Table::new();
-    let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0) as u16;
+fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
+    let mut cells = apeiron::map::hashtrinity::Table::new();
+    let mut kinds = apeiron::map::hashtrinity::Table::new();
+    let mut order = Vec::new();
+    let mut max_cols = 0u16;
+    if is_utf16_csv(data) {
+        if data.len() as u64 > crate::csv_stream::CsvLimits::default().max_input_bytes {
+            return Err("UTF-16 CSV exceeds legacy streaming input quota".into());
+        }
+        let decoded = decode_csv(data)?;
+        let rows = csv_rows(&decoded, csv_delimiter(&decoded))?;
+        for (row_idx, row) in rows.into_iter().enumerate() {
+            append_csv_cache_row(
+                u64::try_from(row_idx).map_err(|_| "CSV cache row coordinate overflow")?,
+                row,
+                &mut cells,
+                &mut kinds,
+                &mut order,
+                &mut max_cols,
+            )?;
+        }
+    } else {
+        use crate::csv_stream::{CsvLimits, CsvRowStream};
+        let delimiter = utf8_csv_delimiter(data)?;
+        let mut stream = CsvRowStream::new(
+            Cursor::new(data),
+            delimiter,
+            CsvLimits::for_slice(data.len()),
+        )
+        .map_err(|e| e.to_string())?;
+        while let Some(row) = stream.next_row().map_err(|e| e.to_string())? {
+            append_csv_cache_row(
+                row.index,
+                row.cells.into_iter().map(|cell| cell.text),
+                &mut cells,
+                &mut kinds,
+                &mut order,
+                &mut max_cols,
+            )?;
+        }
+        stream.complete_receipt().ok_or("CSV stream incomplete")?;
+    }
+    let mut row_widths = apeiron::map::hashtrinity::Table::new();
     if max_cols > 0 {
         row_widths.put((0, 0, 0), max_cols);
     }
-
-    let _ = row_count; // tracked for symmetry with the docx/xlsx lifters; reserved for future bench rows.
     Ok(LiftedDoc {
         format: DocFormat::Csv,
         section_names: vec!["CSV".to_string()],
@@ -1384,10 +1525,6 @@ fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
         order,
         row_widths,
     })
-}
-
-fn row_count(rows: &[Vec<String>]) -> usize {
-    rows.len()
 }
 
 // ─── Render (streaming write to a `Write` sink) ──────────────────────────────────────────────
@@ -1400,56 +1537,64 @@ fn render_streaming<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String
 }
 
 fn render_csv<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
-    // doc.order is row-major (row, col, 0). Stream cells to the sink in that order,
-    // tracking current_row and reusing a single line buffer. No BTreeMap, no
-    // per-cell allocation beyond the per-line clear.
     if doc.order.is_empty() {
         return Ok(());
     }
-    let cols = doc.row_widths.get(&(0, 0, 0)).copied().unwrap_or(1) as usize;
-
-    let mut current_row: u32 = u32::MAX;
-    let mut header_emitted = false;
+    let cols = doc
+        .row_widths
+        .get(&(0, 0, 0))
+        .copied()
+        .ok_or("CSV cache width missing")? as usize;
+    let mut current_row: Option<u32> = None;
+    let mut emitted_cols = 0usize;
     let mut line = String::with_capacity(8 * cols + 16);
-
     for coord in &doc.order {
-        if coord.0 != current_row {
-            // Finish the previous row + separator if it was the header.
-            if current_row != u32::MAX {
+        if current_row != Some(coord.0) {
+            if let Some(previous) = current_row {
+                if previous.checked_add(1) != Some(coord.0) {
+                    return Err("CSV cache row order invalid".into());
+                }
+                while emitted_cols < cols {
+                    line.push_str("  |");
+                    emitted_cols += 1;
+                }
                 line.push('\n');
                 out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-                if !header_emitted {
-                    line.clear();
-                    line.push('|');
-                    for _ in 0..cols {
-                        line.push_str(" --- |");
-                    }
-                    line.push('\n');
-                    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-                    header_emitted = true;
+                if previous == 0 {
+                    write_csv_separator(&mut line, cols, out)?;
                 }
-                line.clear();
+            } else if coord.0 != 0 {
+                return Err("CSV cache first row missing".into());
             }
-            current_row = coord.0;
+            current_row = Some(coord.0);
+            emitted_cols = 0;
+            line.clear();
             line.push('|');
         }
-        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
+        let col = usize::try_from(coord.1).map_err(|_| "CSV cache column coordinate overflow")?;
+        if coord.2 != 0 || col < emitted_cols || col >= cols {
+            return Err("CSV cache column order invalid".into());
+        }
+        while emitted_cols < col {
+            line.push_str("  |");
+            emitted_cols += 1;
+        }
         line.push(' ');
-        push_table_cell(&mut line, cell);
+        push_table_cell(
+            &mut line,
+            doc.cells.get(coord).map(String::as_str).unwrap_or(""),
+        );
         line.push_str(" |");
+        emitted_cols += 1;
     }
-    // Flush the last row.
+    while emitted_cols < cols {
+        line.push_str("  |");
+        emitted_cols += 1;
+    }
     line.push('\n');
     out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-    // If the file has only a header row (no data rows), emit the separator so the
-    // canonical Markdown table shape is preserved.
-    if !header_emitted {
-        line.clear();
-        line.push('|');
-        for _ in 0..cols {
-            line.push_str(" --- |");
-        }
-        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    if current_row == Some(0) {
+        write_csv_separator(&mut line, cols, out)?;
     }
     Ok(())
 }
@@ -1474,6 +1619,153 @@ mod tests {
             writer.write_all(value.as_bytes()).unwrap();
         }
         writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn bounded_csv_stream_and_cached_render_exact_ragged_empty_and_unicode() {
+        let corpus = [
+            "".as_bytes(),
+            "header".as_bytes(),
+            "header\n".as_bytes(),
+            ",\n,,\n".as_bytes(),
+            "h\n\n,a,\n\n".as_bytes(),
+            "a,b\n,second\nfirst\n,\n".as_bytes(),
+            "h;v\n\"a;b\";2\n".as_bytes(),
+            "\u{feff}名,値\r\n\"한,字\",\"x\"\"|\r\nç\"\nshort\n".as_bytes(),
+        ];
+        for (i, data) in corpus.into_iter().enumerate() {
+            let expected = convert_bytes("csv", data).unwrap();
+            let mut streamed = Vec::new();
+            convert_streaming("csv", data, &mut streamed).unwrap();
+            assert_eq!(streamed, expected.as_bytes(), "stream case {i}");
+            let mut cache = DocumentCache::new();
+            let mut cold = Vec::new();
+            let mut warm = Vec::new();
+            cache.convert(i as u64, "csv", data, &mut cold).unwrap();
+            cache.convert(i as u64, "csv", data, &mut warm).unwrap();
+            assert_eq!(cold, expected.as_bytes(), "cache cold case {i}");
+            assert_eq!(warm, expected.as_bytes(), "cache warm case {i}");
+        }
+        let utf16: Vec<u8> = [0xff, 0xfe]
+            .into_iter()
+            .chain("h,v\n,資料\n".encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        let expected = convert_bytes("csv", &utf16).unwrap();
+        let mut out = Vec::new();
+        convert_streaming("csv", &utf16, &mut out).unwrap();
+        assert_eq!(out, expected.as_bytes());
+        out.clear();
+        DocumentCache::new()
+            .convert(1, "csv", &utf16, &mut out)
+            .unwrap();
+        assert_eq!(out, expected.as_bytes());
+    }
+
+    #[test]
+    fn malformed_stream_validated_before_markdown_and_cache_width_refuses_without_output() {
+        let mut out = Vec::new();
+        for invalid in [b"a,b\n\"truncated".as_slice(), b"a,b\n\xff".as_slice()] {
+            assert!(convert_streaming("csv", invalid, &mut out).is_err());
+            assert!(out.is_empty());
+        }
+        let too_wide: Vec<u8> = std::iter::repeat_n(b',', u16::MAX as usize)
+            .chain([b'\n'])
+            .collect();
+        let expected = convert_bytes("csv", &too_wide).unwrap();
+        convert_streaming("csv", &too_wide, &mut out).unwrap();
+        assert_eq!(out, expected.as_bytes());
+        out.clear();
+        let mut cache = DocumentCache::new();
+        assert!(cache.convert(7, "csv", &too_wide, &mut out).is_err());
+        assert!(out.is_empty());
+        // Reuse the identity only after the refused lift; no poisoned cache.
+        cache.convert(7, "csv", b"h", &mut out).unwrap();
+        assert_eq!(out, convert_bytes("csv", b"h").unwrap().as_bytes());
+        let mut cells = apeiron::map::hashtrinity::Table::new();
+        let mut kinds = apeiron::map::hashtrinity::Table::new();
+        let mut order = Vec::new();
+        let mut width = 0;
+        assert!(append_csv_cache_row(
+            u64::from(u32::MAX) + 1,
+            ["x".to_owned()],
+            &mut cells,
+            &mut kinds,
+            &mut order,
+            &mut width
+        )
+        .is_err());
+        assert!(order.is_empty());
+    }
+
+    #[test]
+    fn verified_cache_source_receipt_cannot_alias_or_be_reused_for_changed_bytes() {
+        use sha2::{Digest, Sha256};
+        let old = b"a,b\n1,2\n";
+        let changed = b"a,b\n1,3\n";
+        let old_hash: [u8; 32] = Sha256::digest(old).into();
+        let changed_hash: [u8; 32] = Sha256::digest(changed).into();
+        let short = u64::from_le_bytes(old_hash[..8].try_into().unwrap());
+        let mut cache = DocumentCache::new();
+        cache
+            .convert(short, "csv", changed, &mut Vec::new())
+            .unwrap();
+        let mut out = Vec::new();
+        cache
+            .convert_verified(old_hash, "csv", old, &mut out)
+            .unwrap();
+        assert_eq!(out, convert_bytes("csv", old).unwrap().as_bytes());
+        out.clear();
+        assert!(cache
+            .convert_verified(old_hash, "csv", changed, &mut out)
+            .is_err());
+        assert!(out.is_empty());
+        assert_eq!(cache.hits(), 0);
+        cache
+            .convert_verified(old_hash, "csv", old, &mut out)
+            .unwrap();
+        assert_eq!(cache.hits(), 1);
+        assert_eq!(out, convert_bytes("csv", old).unwrap().as_bytes());
+        out.clear();
+        cache
+            .convert_verified(changed_hash, "csv", changed, &mut out)
+            .unwrap();
+        assert_eq!(out, convert_bytes("csv", changed).unwrap().as_bytes());
+    }
+
+    #[test]
+    fn csv_streaming_matches_legacy_deterministic_quote_and_ragged_corpus() {
+        let mut state = 0x3141592653589793u64;
+        let alphabet = ["a", ",", ";", "\t", "\"", "\r", "\n", "|", "字", "한"];
+        for case in 0..4096 {
+            let mut data = String::new();
+            for _ in 0..(case % 47) {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                data.push_str(alphabet[(state as usize) % alphabet.len()]);
+            }
+            let bytes = data.as_bytes();
+            let old = convert_bytes("csv", bytes);
+            let mut out = Vec::new();
+            let new = convert_streaming("csv", bytes, &mut out);
+            match old {
+                Ok(expected) => {
+                    new.unwrap_or_else(|e| panic!("case {case}: {e}"));
+                    assert_eq!(out, expected.as_bytes(), "stream case {case}");
+                    if case % 8 == 0 {
+                        out.clear();
+                        DocumentCache::new()
+                            .convert(case as u64, "csv", bytes, &mut out)
+                            .unwrap();
+                        assert_eq!(out, expected.as_bytes(), "cache case {case}");
+                    }
+                }
+                Err(_) => {
+                    assert!(new.is_err(), "accepted invalid legacy case {case}");
+                    assert!(out.is_empty(), "partial Markdown case {case}");
+                }
+            }
+        }
     }
 
     #[test]

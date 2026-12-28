@@ -1688,6 +1688,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "sheetfold",
  "tokio",
  "transcode",
@@ -2382,3 +2383,4 @@ dependencies = [
  "log",
  "simd-adler32",
 ]
+
