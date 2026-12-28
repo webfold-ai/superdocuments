@@ -31,6 +31,7 @@
 pub mod ascii_filters;
 mod decode;
 pub mod inflate;
+mod flow_geometry;
 mod parse;
 pub use parse::PageGeometry;
 /// The loop-free PDF kernels of `proof/extract_pdf.rs`, compiled into the library unchanged: the

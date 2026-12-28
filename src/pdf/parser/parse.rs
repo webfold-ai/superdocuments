@@ -1496,30 +1496,25 @@ struct Geo {
 }
 
 fn line_geometry(lines: &[std::borrow::Cow<'_, Line>]) -> Vec<Geo> {
-    let mut g: Vec<Geo> = lines
+    use super::flow_geometry::{column_rights, LineExtent};
+    let extents: Vec<_> = lines
         .iter()
-        .map(|l| Geo {
+        .map(|l| LineExtent {
             x0: l.segs.first().map_or(0.0, |s| s.0),
             x1: l.segs.iter().map(|s| s.1).fold(f64::MIN, f64::max),
-            col_right: 0.0,
+            size: l.size,
         })
         .collect();
-    let page_right = g.iter().map(|x| x.x1).fold(f64::MIN, f64::max);
-    for i in 0..g.len() {
-        if lines.len() > 2500 {
-            g[i].col_right = page_right;
-            continue;
-        }
-        let tol = 2.0 * lines[i].size.max(1.0);
-        let mut right = g[i].x1;
-        for j in 0..g.len() {
-            if (g[j].x0 - g[i].x0).abs() <= tol {
-                right = right.max(g[j].x1);
-            }
-        }
-        g[i].col_right = right;
-    }
-    g
+    let rights = column_rights(&extents);
+    extents
+        .into_iter()
+        .zip(rights)
+        .map(|(e, col_right)| Geo {
+            x0: e.x0,
+            x1: e.x1,
+            col_right,
+        })
+        .collect()
 }
 
 /// Does line `i` continue the paragraph that ends at `cur.last`? Same kind (body or heading), the next
