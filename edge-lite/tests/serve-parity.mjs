@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const origin=name=>{const s=process.env[name];if(!/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(s??'')||Number(s.split(':').at(-1))>65535)throw Error(name+' must be exact loopback origin');return s};
+const native=origin('SUPERDOCUMENTS_NATIVE_ORIGIN'),worker=origin('SUPERDOCUMENTS_WORKER_ORIGIN');
+const key=process.env.SUPERDOCUMENTS_NATIVE_KEY,wkey=process.env.SUPERDOCUMENTS_WORKER_KEY;
+if(!key||!wkey)throw Error('set local fixture keys without printing them');
+const docx=readFileSync(process.env.SUPERDOCUMENTS_DOCX_FIXTURE??new URL('../../tests/fixtures/office/basic.docx',import.meta.url)),csv=Buffer.from('city,count\nHobart,2\nLaunceston,3\n');
+const upload=(bytes,name,withKey=true,wrong=false)=>{const f=new FormData();f.append('file',new Blob([bytes]),name);f.append('output','markdown');return fetch(native+'/v1/convert/file',{method:'POST',redirect:'error',headers:withKey?{'x-api-key':wrong?'not-the-configured-key':key}:{},body:f})};
+const raw=(bytes,format,withKey=true,wrong=false)=>fetch(worker+'/v1/convert',{method:'POST',redirect:'error',headers:{'content-type':'application/octet-stream','x-document-format':format,...(withKey?{'x-api-key':wrong?'not-the-configured-key':wkey}:{})},body:bytes});
+let passed=0;const status=async(p,code)=>{const r=await p;assert.equal(r.status,code,await r.clone().text());passed++;return r};
+await status(fetch(native+'/ready',{redirect:'error'}),200);await status(fetch(worker+'/healthz',{redirect:'error'}),200);
+await status(upload(csv,'proof.csv',false),401);await status(upload(csv,'proof.csv',true,true),401);
+await status(raw(csv,'csv',false),401);await status(raw(csv,'csv',true,true),401);
+const a=await status(upload(csv,'proof.csv'),200),b=await status(raw(csv,'csv'),200);
+const av=Buffer.from(await a.arrayBuffer()),bv=Buffer.from(await b.arrayBuffer());assert.deepEqual(av,bv);assert.match(av.toString('utf8'),/Hobart/);
+const office=await status(upload(docx,'proof.docx'),200);assert.ok((await office.arrayBuffer()).byteLength>0);
+await status(raw(docx,'docx'),400);await status(raw(Buffer.alloc(65537,65),'txt'),413);
+// Native qualification settings require max_request_body_bytes=131072.
+await status(upload(Buffer.alloc(131073,65),'oversize.txt'),413);
+console.log(JSON.stringify({passed,exact_native_http_worker_csv_parity:true,native_docx_only:true,local_loopback_only:true}));

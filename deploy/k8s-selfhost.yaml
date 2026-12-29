@@ -1,0 +1,91 @@
+# Native superdocuments-serve, upload-only recipe. Review/replace image digest.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: superdocuments-serve-settings
+data:
+  superdocuments.toml: |
+    bind = "0.0.0.0:8080"
+    api_keys_file = "/run/superdocuments/keys"
+    allow_anonymous = false
+    allowed_file_roots = []
+    allow_private_addresses = false
+    max_redirect_hops = 0
+    max_request_body_bytes = 8388608
+    max_result_bytes = 8388608
+    max_concurrent_jobs = 2
+    max_jobs_stored = 16
+    max_stored_result_bytes = 67108864
+    single_use_results = true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: superdocuments-serve
+spec:
+  # Task/result state is process-local; one trusted tenant/instance.
+  replicas: 1
+  selector:
+    matchLabels: {app: superdocuments-serve}
+  template:
+    metadata:
+      labels: {app: superdocuments-serve}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: superdocuments
+          image: replace.invalid/superdocuments-serve:review
+          env:
+            - {name: SUPERDOCUMENTS_SERVE_SETTINGS, value: /etc/superdocuments/superdocuments.toml}
+          ports:
+            - {name: http, containerPort: 8080}
+          volumeMounts:
+            - {name: settings, mountPath: /etc/superdocuments, readOnly: true}
+            - {name: key, mountPath: /run/superdocuments, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: "200m", memory: "256Mi"}
+            limits: {cpu: "1", memory: "512Mi"}
+      volumes:
+        - name: settings
+          configMap: {name: superdocuments-serve-settings}
+        - name: key
+          secret: {secretName: superdocuments-api-keys, defaultMode: 288}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: superdocuments-serve
+spec:
+  type: ClusterIP
+  selector: {app: superdocuments-serve}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: superdocuments-serve
+spec:
+  podSelector:
+    matchLabels: {app: superdocuments-serve}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress: []

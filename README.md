@@ -16,6 +16,10 @@
 
 `superdocuments` reads DOCX, DOCM, PPTX, XLSX, XLSM, XLS, XLSB, ODT, ODP, ODS, EPUB, RTF, CSV, HTML, LaTeX, BibTeX, arXiv e-prints, WebVTT, iCalendar and MIME email, and turns them into Markdown or structured Rust types — in process, with no GPU, no model downloads and no Python. PDF text extraction is native, with an optional OCR fallback that hands a scanned page's own embedded image to `tesseract`. Legacy binary `.xls` is read through the in-repo `sheetfold/` fork. It is the conversion engine behind [`webfold`](https://github.com/webfold-ai/webfold), which re-exports it.
 
+## Self-host the API
+
+[SELF_HOSTING.md](SELF_HOSTING.md) covers the existing native Rust HTTP/MCP server, Docker and Kubernetes, plus an authenticated bounded text/CSV/HTML/calendar Cloudflare Worker built from shared Rust parser modules. The Worker is not an Office/PDF/OCR service; use the native server for the broader documented formats.
+
 ## Quick start
 
 ```sh
