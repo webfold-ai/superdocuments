@@ -29,6 +29,7 @@ pub mod rtf;
 #[cfg(feature = "serve")]
 pub mod serve;
 pub mod tex_text;
+pub(crate) mod text_documents;
 pub mod webvtt;
 pub mod xlsx;
 pub(crate) mod xmltree;
