@@ -1,0 +1,10 @@
+name = "superdocuments-text-api"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+[vars]
+SUPERDOCUMENTS_API_ENABLED = "false"
+[observability]
+enabled = false
+# Set SUPERDOCUMENTS_API_KEY in your own Worker secret store.
