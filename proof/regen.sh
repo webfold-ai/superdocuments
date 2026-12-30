@@ -11,6 +11,7 @@ cd "$ROOT_DIR"
 
 CHARON="${WEBFOLD_CHARON:-charon}"
 AENEAS="${WEBFOLD_AENEAS:-aeneas}"
+source "$PROOF_DIR/lean-header.sh"
 MODE="${1:-write}"
 if [[ "$MODE" != write && "$MODE" != --check ]]; then
     echo "usage: proof/regen.sh [--check]" >&2
@@ -43,6 +44,7 @@ extract() {
     "$AENEAS" -backend lean -dest "$work" -warnings-as-errors -no-progress-bar \
         "$work/$crate.llbc"
 
+    lean_module_header "$work/$output"
     python3 - "$work/$output" "$crate" "$kernels" <<'PY'
 import pathlib
 import re
