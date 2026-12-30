@@ -580,7 +580,7 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
 
 /// Width and height from the first start-of-frame marker of a JPEG. Walks the marker segments
 /// without decoding any entropy-coded data.
-fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
     let mut i = 2usize;
     while i + 4 <= b.len() {
         if b[i] != 0xFF {

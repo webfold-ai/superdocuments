@@ -221,3 +221,53 @@ fn every_fixture_matches_the_library_render() {
     );
     assert_eq!(comparisons, files.len() * Output::ALL.len());
 }
+
+#[test]
+fn scanned_pdf_upload_ocr_uses_the_supplied_bytes_not_the_filename() {
+    if std::process::Command::new("tesseract")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("benches/ocr/fixtures/scanned-text.pdf"),
+    )
+    .unwrap();
+    let result = convert_document(
+        &state(),
+        DocumentInput {
+            bytes,
+            filename: "nonexistent-merchant-menu.pdf".into(),
+            source_kind: "upload",
+        },
+        &ConvertOptionsSpec {
+            ocr: Some(true),
+            ocr_max_pages: Some(2),
+            ocr_timeout_secs: Some(30),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(result.body.contains("<!-- page 1 -->"), "{}", result.body);
+    assert!(
+        result
+            .body
+            .lines()
+            .skip(1)
+            .any(|line| line.chars().any(char::is_alphabetic)),
+        "{}",
+        result.body
+    );
+}
+
+#[test]
+fn raster_ocr_rejects_invalid_or_overlarge_data_before_process_start() {
+    let opts = superdocuments::pdf::OcrOptions::default();
+    assert!(superdocuments::pdf::ocr_image_bytes(b"not an image", &opts).is_err());
+    let mut oversized = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    oversized.extend(100_000u32.to_be_bytes());
+    oversized.extend(100_000u32.to_be_bytes());
+    assert!(superdocuments::pdf::ocr_image_bytes(&oversized, &opts).is_err());
+}

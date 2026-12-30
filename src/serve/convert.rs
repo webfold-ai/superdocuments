@@ -178,9 +178,14 @@ pub fn convert_document(
             return Err(ApiError::page_limit_exceeded(pages, settings.max_pages));
         }
     }
-    let body = convert_bytes_with(&options, path, &document.bytes).map_err(|error| {
-        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "conversion_failed", error)
-    })?;
+    let body = if extension == "pdf" && options.ocr {
+        crate::pdf::with_ocr_pdf_input(&document.bytes, |local| {
+            convert_bytes_with(&options, local, &document.bytes)
+        })
+    } else {
+        convert_bytes_with(&options, path, &document.bytes)
+    }
+    .map_err(|error| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "conversion_failed", error))?;
     // The per-result output cap: a render over it is refused with its named
     // code, never truncated (a silently cut render is wrong data). `0`
     // disables the cap, like `max_pages`.
