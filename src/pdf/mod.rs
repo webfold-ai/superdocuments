@@ -1281,6 +1281,142 @@ impl Drop for OcrTempDir {
     }
 }
 
+/// Materialize an uploaded PDF for the existing OCR runner. The upload filename
+/// is provenance, not a filesystem path; never read a caller-named local file.
+pub(crate) fn with_ocr_pdf_input<T>(
+    bytes: &[u8],
+    convert: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
+    if bytes.len() > MAX_PDF_BYTES {
+        return Err("PDF exceeds size limit".into());
+    }
+    let temp = OcrTempDir::create().map_err(|e| e.to_string())?;
+    let path = temp.0.join("upload.pdf");
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    convert(&path)
+}
+
+/// Recognize a single uploaded image using the same bounded local Tesseract
+/// process as PDF OCR. File names are generated internally. Reject animated,
+/// unsupported or oversized images before passing them to the decoder.
+pub fn ocr_image_bytes(bytes: &[u8], options: &OcrOptions) -> io::Result<String> {
+    options.validate()?;
+    let invalid = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unsupported or oversized OCR image",
+        )
+    };
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err(invalid());
+    }
+    let (extension, width, height) = image_ocr_dimensions(bytes).ok_or_else(invalid)?;
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 16_000_000 {
+        return Err(invalid());
+    }
+    let temp = OcrTempDir::create()?;
+    let image = temp.0.join(format!("image.{extension}"));
+    let base = temp.0.join("ocr-1");
+    std::fs::write(&image, bytes)?;
+    let mut ocr = Command::new("tesseract");
+    ocr.arg(&image)
+        .arg(&base)
+        .arg("-l")
+        .arg(&options.languages)
+        .args(["--psm", "3"])
+        .env("OMP_THREAD_LIMIT", "1");
+    run_bounded(&mut ocr, Instant::now() + options.timeout)?;
+    let text = read_bounded_text(base.with_extension("txt"), 512 * 1024)?;
+    Ok(format!("<!-- page 1 -->\n{}", text.trim()))
+}
+
+fn image_ocr_dimensions(b: &[u8]) -> Option<(&'static str, u32, u32)> {
+    if b.starts_with(b"\x89PNG\r\n\x1a\n") && b.get(12..16)? == b"IHDR" {
+        // The decoder accepts a single PNG; reject APNG's explicit animation chunk.
+        if b.windows(4).any(|w| w == b"acTL") {
+            return None;
+        }
+        return Some((
+            "png",
+            u32::from_be_bytes(b.get(16..20)?.try_into().ok()?),
+            u32::from_be_bytes(b.get(20..24)?.try_into().ok()?),
+        ));
+    }
+    if b.starts_with(&[0xff, 0xd8]) {
+        let (w, h) = crate::media::jpeg_size(b)?;
+        return Some(("jpg", w, h));
+    }
+    if b.get(0..4)? != b"RIFF" || b.get(8..12)? != b"WEBP" {
+        return None;
+    }
+    if u32::from_le_bytes(b.get(4..8)?.try_into().ok()?) as usize + 8 != b.len() {
+        return None;
+    }
+    let chunk = b.get(12..16)?;
+    let le24 = |s: &[u8]| u32::from(s[0]) | u32::from(s[1]) << 8 | u32::from(s[2]) << 16;
+    let (w, h) = match chunk {
+        b"VP8X" => {
+            if b.get(20)? & 2 != 0 {
+                return None;
+            }
+            (le24(b.get(24..27)?) + 1, le24(b.get(27..30)?) + 1)
+        }
+        b"VP8L" => {
+            if *b.get(20)? != 0x2f {
+                return None;
+            }
+            let bits = u32::from_le_bytes(b.get(21..25)?.try_into().ok()?);
+            ((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)
+        }
+        b"VP8 " => {
+            if b.get(23..26)? != [0x9d, 0x01, 0x2a] {
+                return None;
+            }
+            (
+                u32::from(u16::from_le_bytes(b.get(26..28)?.try_into().ok()?) & 0x3fff),
+                u32::from(u16::from_le_bytes(b.get(28..30)?.try_into().ok()?) & 0x3fff),
+            )
+        }
+        _ => return None,
+    };
+    // Reject conflicting later frame dimensions / animation, not merely the
+    // outer VP8X canvas claim. Only one VP8/VP8L image chunk is permitted.
+    let mut offset = 12usize;
+    let mut frames = 0;
+    while offset + 8 <= b.len() {
+        let tag = b.get(offset..offset + 4)?;
+        let n = u32::from_le_bytes(b.get(offset + 4..offset + 8)?.try_into().ok()?) as usize;
+        let end = offset.checked_add(8)?.checked_add(n)?;
+        if end > b.len() || tag == b"ANIM" || tag == b"ANMF" {
+            return None;
+        }
+        if tag == b"VP8 " || tag == b"VP8L" {
+            frames += 1;
+            let data = b.get(offset + 8..end)?;
+            let (fw, fh) = if tag == b"VP8L" {
+                if *data.first()? != 0x2f {
+                    return None;
+                }
+                let bits = u32::from_le_bytes(data.get(1..5)?.try_into().ok()?);
+                ((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)
+            } else {
+                if data.get(3..6)? != [0x9d, 0x01, 0x2a] {
+                    return None;
+                }
+                (
+                    u32::from(u16::from_le_bytes(data.get(6..8)?.try_into().ok()?) & 0x3fff),
+                    u32::from(u16::from_le_bytes(data.get(8..10)?.try_into().ok()?) & 0x3fff),
+                )
+            };
+            if fw != w || fh != h {
+                return None;
+            }
+        }
+        offset = end.checked_add(n % 2)?;
+    }
+    (frames == 1 && offset == b.len()).then_some(("webp", w, h))
+}
+
 fn run_bounded(command: &mut Command, deadline: Instant) -> io::Result<()> {
     let program = command.get_program().to_string_lossy().into_owned();
     let mut child = command

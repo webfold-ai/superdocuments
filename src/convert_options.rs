@@ -324,6 +324,8 @@ pub fn convert_bytes_with(
                 } else {
                     crate::pdf::extract_markdown(data).map_err(|e| e.to_string())
                 }
+            } else if options.ocr && matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+                crate::pdf::ocr_image_bytes(data, &ocr_options(options)).map_err(|e| e.to_string())
             } else if options.extension.is_none()
                 && matches!(extension.as_str(), "tex" | "latex" | "ltx")
             {
