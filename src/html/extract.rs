@@ -70,68 +70,137 @@ fn drop_tag(tag: &[u8]) -> Option<&'static [u8]> {
 /// `style="display:none"`, `style="visibility:hidden"`, or the HTML5 `hidden` attr.
 /// Case-insensitive, whitespace-tolerant between tokens.
 fn is_style_hidden(attrs: &[u8]) -> bool {
-    let a = attrs;
-    let n = a.len();
-    let has_prop = |prop: &[u8], val: &[u8]| -> bool {
-        let mut i = 0;
-        while let Some(p) = find_ci(a, i, prop) {
-            let mut j = p + prop.len();
-            while j < n && (a[j] == b' ' || a[j] == b'\t' || a[j] == b'\n' || a[j] == b'\r') {
-                j += 1;
-            }
-            if j < n && a[j] == b':' {
-                j += 1;
-                while j < n && (a[j] == b' ' || a[j] == b'\t' || a[j] == b'\n' || a[j] == b'\r') {
-                    j += 1;
-                }
-                let end = j + val.len();
-                if end <= n && eqi(&a[j..end], val) {
-                    // must be token-end (not "noneX")
-                    if end == n || !a[end].is_ascii_alphanumeric() {
-                        return true;
-                    }
-                }
-            }
-            i = p + prop.len();
-        }
-        false
-    };
-    if has_prop(b"display", b"none") || has_prop(b"visibility", b"hidden") {
+    // HTML boolean attributes are presence-based. Never mistake a quoted
+    // title/data/style value, custom property, or aria-hidden for this attr.
+    if attr_raw(attrs, b"hidden").is_some() {
         return true;
     }
-    // HTML5 boolean `hidden` attribute: a token OUTSIDE quoted attribute values.
-    // `overflow:hidden` / `overflow: hidden` inside a style string is CSS, not the
-    // attribute — so scan quote-aware: only a `hidden` preceded by attr-boundary
-    // whitespace (or region start) and followed by whitespace/`=`/end counts.
-    // `aria-hidden` is excluded (element may still be visible).
-    let mut i = 0;
-    while i < n {
-        let c = a[i];
-        if c == b'"' || c == b'\'' {
-            // skip the quoted attribute value entirely
-            let q = c;
+    let Some(raw) = attr_raw(attrs, b"style") else { return false };
+    // Character references are interpreted before the browser parses CSS.
+    if raw.contains(&b'&') {
+        let decoded = decode_entities(&String::from_utf8_lossy(raw));
+        return inline_css_hidden(decoded.as_bytes());
+    }
+    inline_css_hidden(raw)
+}
+
+fn inline_css_hidden(css: &[u8]) -> bool {
+    // Only actual declarations in the inline style participate. A comment,
+    // quoted value, custom property, or parenthesized URL must not look like
+    // a declaration. This is intentionally not a full CSS cascade engine.
+    // CSS comments are lexical whitespace. Only allocate when the style
+    // includes a comment marker, and never strip a marker inside a string.
+    let cleaned;
+    let css = if css.windows(2).any(|w| w == b"/*") {
+        let mut out = Vec::with_capacity(css.len());
+        let (mut i, mut quote, mut escaped) = (0, None, false);
+        while i < css.len() {
+            let b = css[i];
+            if !escaped && quote.is_none() && css.get(i..i+2) == Some(b"/*") {
+                i += 2;
+                while i < css.len() && css.get(i..i+2) != Some(b"*/") { i += 1; }
+                i = (i + 2).min(css.len());
+                out.push(b' ');
+                continue;
+            }
+            out.push(b);
+            if escaped { escaped = false; }
+            else if b == b'\\' { escaped = true; }
+            else if quote == Some(b) { quote = None; }
+            else if quote.is_none() && matches!(b, b'\'' | b'"') { quote = Some(b); }
             i += 1;
-            while i < n && a[i] != q {
+        }
+        cleaned = out;
+        cleaned.as_slice()
+    } else { css };
+    let mut display: Option<(bool, bool)> = None; // (important, hidden)
+    let mut visibility: Option<(bool, bool)> = None;
+    let mut start = 0;
+    let mut quote = None;
+    let mut escaped = false;
+    let mut depth = 0usize;
+    let mut comment = false;
+    let mut i = 0usize;
+    while i <= css.len() {
+        if i < css.len() {
+            let c = css[i];
+            if comment {
+                if css.get(i..i+2) == Some(b"*/") {
+                    comment = false;
+                    i += 2;
+                } else { i += 1; }
+                continue;
+            }
+            if escaped {
+                escaped = false;
                 i += 1;
+                continue;
             }
-            i += 1; // past closing quote (or past end)
-            continue;
-        }
-        if (c == b'h' || c == b'H') && i + 6 <= n && eqi(&a[i..i + 6], b"hidden") {
-            let before_ok = i == 0 || (a[i - 1] as char).is_ascii_whitespace();
-            let after = i + 6;
-            let after_ok =
-                after >= n || a[after] == b'=' || (a[after] as char).is_ascii_whitespace();
-            let not_aria = i < 5 || !eqi(&a[i - 5..i], b"aria-");
-            if before_ok && after_ok && not_aria {
-                return true;
+            if c == b'\\' {
+                escaped = true;
+                i += 1;
+                continue;
             }
-            i += 6;
-            continue;
+            if let Some(q) = quote {
+                if c == q { quote = None; }
+                i += 1;
+                continue;
+            }
+            if matches!(c, b'\'' | b'"') {
+                quote = Some(c);
+                i += 1;
+                continue;
+            }
+            if css.get(i..i+2) == Some(b"/*") {
+                comment = true;
+                i += 2;
+                continue;
+            }
+            if c == b'(' { depth += 1; }
+            if c == b')' { depth = depth.saturating_sub(1); }
+            if c != b';' || depth != 0 {
+                i += 1;
+                continue;
+            }
+        } else if quote.is_some() || comment || depth != 0 {
+            break;
         }
+        let declaration = css[start..i].trim_ascii();
+        if let Some(colon) = declaration.iter().position(|&c| c == b':') {
+            let prop = declaration[..colon].trim_ascii();
+            let mut value = declaration[colon+1..].trim_ascii();
+            let important = value.iter().rposition(|&c| c == b'!')
+                .filter(|&j| eqi(value[j+1..].trim_ascii(), b"important"));
+            if let Some(j) = important { value = value[..j].trim_ascii(); }
+            let importance = important.is_some();
+            let target = if eqi(prop, b"display") {
+                // Recognize known single-token display values. Avoid treating
+                // an invalid later declaration as an override.
+                if eqi(value, b"none") {
+                    Some((&mut display, true))
+                } else if [b"block".as_slice(), b"inline", b"inline-block", b"flex",
+                    b"inline-flex", b"grid", b"inline-grid", b"contents", b"table",
+                    b"list-item", b"flow-root", b"initial", b"unset", b"revert"]
+                    .iter().any(|v| eqi(value, v)) {
+                    Some((&mut display, false))
+                } else { None }
+            } else if eqi(prop, b"visibility") {
+                if eqi(value, b"hidden") {
+                    Some((&mut visibility, true))
+                } else if eqi(value, b"visible") {
+                    Some((&mut visibility, false))
+                } else { None }
+            } else { None };
+            if let Some((slot, hidden)) = target {
+                if importance || !slot.is_some_and(|(important, _)| important) {
+                    *slot = Some((importance, hidden));
+                }
+            }
+        }
+        start = i + 1;
         i += 1;
     }
-    false
+    display.is_some_and(|(_, hidden)| hidden) || visibility.is_some_and(|(_, hidden)| hidden)
 }
 
 #[inline]
@@ -588,7 +657,7 @@ fn revealed_ids(b: &[u8]) -> Vec<&[u8]> {
 }
 
 /// Extract one attribute value from the raw attr region (only for `a`/`img` — lazy, no full parse).
-fn attr_val(attrs: &[u8], key: &[u8]) -> String {
+fn attr_raw<'a>(attrs: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     let n = attrs.len();
     let mut i = 0;
     while i < n {
@@ -626,13 +695,18 @@ fn attr_val(attrs: &[u8], key: &[u8]) -> String {
                 ve = i;
             }
             if eqi(k, key) {
-                return decode_entities(&String::from_utf8_lossy(&attrs[vs..ve]));
+                return Some(&attrs[vs..ve]);
             }
-        } else if i == ks {
-            i += 1;
+        } else {
+            if eqi(k, key) && !k.is_empty() { return Some(&attrs[i..i]); }
+            if i == ks { i += 1; }
         }
     }
-    String::new()
+    None
+}
+
+fn attr_val(attrs: &[u8], key: &[u8]) -> String {
+    attr_raw(attrs,key).map(|raw| decode_entities(&String::from_utf8_lossy(raw))).unwrap_or_default()
 }
 
 /// Signature: collapse whitespace + lowercase, hash. Identical chrome across pages → same sig.
@@ -1170,5 +1244,39 @@ mod tests {
         assert!(!md.contains("<p>"), "tag soup leaked: {md}");
         assert!(!md.contains("&#34;"), "entities leaked: {md}");
         assert!(md.trim().is_empty(), "nothing visible should remain: {md}");
+    }
+}
+
+#[cfg(test)]
+mod inline_visibility_regressions {
+    use super::*;
+
+    #[test]
+    fn attribute_values_and_custom_properties_are_not_visibility_declarations() {
+        for attrs in [
+            r#"title="Example display:none""#, r#"data-style="visibility:hidden""#,
+            r#"style="--display:none; overflow:hidden""#, r#"aria-hidden="true""#,
+            r#"style="content:'a;display:none;z'""#, r#"style="background:url(data:foo;display:none)""#,
+            r#"style="display:none;display:block""#, r#"style="visibility:hidden;visibility:visible""#,
+            r#"style="x:0; /* display:none */""#
+        ] {
+            let html = format!("<p {attrs}>visible marker</p>");
+            let blocks = to_blocks(&html,"https://example.test/");
+            assert!(blocks.iter().any(|b| b.md.contains("visible marker")), "{html}");
+        }
+    }
+
+    #[test]
+    fn real_hidden_declarations_still_remove_subtrees() {
+        for attrs in [
+            "hidden", "HIDDEN='hidden'", r#"style="DISPLAY : NONE !important; display:block""#,
+            r#"style="display:block; display:none""#, r#"style="visibility:hidden""#,
+            r#"style="display&#58;none""#, r#"style="/*leading*/display:/*value*/none""#,
+        ] {
+            let html = format!("<div {attrs}><p>private marker</p></div><p>visible marker</p>");
+            let blocks = to_blocks(&html,"https://example.test/");
+            assert!(!blocks.iter().any(|b| b.md.contains("private marker")), "{html}");
+            assert!(blocks.iter().any(|b| b.md.contains("visible marker")), "{html}");
+        }
     }
 }
