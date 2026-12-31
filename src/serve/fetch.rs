@@ -256,7 +256,26 @@ pub async fn resolve_source(
                 .get("url")
                 .and_then(|value| value.as_str())
                 .ok_or_else(|| ApiError::invalid("an http source needs a `url` string"))?;
-            fetch_http(state, url).await
+            // A caller may pin immutable RASL (or any HTTP object) to a
+            // full SHA-256 digest. Fetch via the existing SSRF guard and size
+            // limit; never treat an ETag or a URL as proof of the bytes.
+            let expected = match params.get("sha256") {
+                None => None,
+                Some(value) => Some(value.as_str().filter(|digest| {
+                    digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                }).ok_or_else(|| ApiError::invalid("sha256: expected 64 lowercase hexadecimal characters"))?),
+            };
+            let mut source = fetch_http(state, url).await?;
+            if let Some(expected) = expected {
+                verify_source_digest(expected, &source.bytes)?;
+                if let Some(filename) = params.get("filename") {
+                    let filename = filename.as_str().filter(|name| {
+                        !name.is_empty() && name.len() <= 255 && !name.contains(['/', '\\', '\0']) && *name != "." && *name != ".."
+                    }).ok_or_else(|| ApiError::invalid("filename: expected a single filename"))?;
+                    source.filename = filename.to_owned();
+                }
+            }
+            Ok(source)
         }
         "file" => {
             let path = params
@@ -277,6 +296,19 @@ pub async fn resolve_source(
             "unknown source kind {other:?}; this build serves `http` and `file`"
         ))),
     }
+}
+
+/// Verify the full digest using the existing Wirefold cryptographic primitive.
+fn verify_source_digest(expected: &str, bytes: &[u8]) -> Result<(), ApiError> {
+    use std::fmt::Write as _;
+    let actual = wirefold::crypto::sha256(bytes).iter().fold(String::with_capacity(64), |mut hex, byte| {
+        write!(&mut hex, "{byte:02x}").expect("writing into a String cannot fail");
+        hex
+    });
+    if expected != actual {
+        return Err(ApiError::new(StatusCode::BAD_GATEWAY, "source_digest_mismatch", "source bytes do not match the expected SHA-256"));
+    }
+    Ok(())
 }
 
 /// Fetch an `http(s)` URL through the address-class guard, bounded by
@@ -510,6 +542,13 @@ pub fn display_root(root: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn immutable_source_digest_accepts_exact_bytes_and_rejects_corruption() {
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(verify_source_digest(digest, b"abc").is_ok());
+        assert!(verify_source_digest(digest, b"abd").is_err());
+    }
+
     use super::*;
     use crate::serve::chunk::StubChunker;
     use crate::serve::settings::Settings;
