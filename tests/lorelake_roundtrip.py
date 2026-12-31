@@ -32,17 +32,31 @@ with tempfile.TemporaryDirectory() as tmp:
     root=pathlib.Path(tmp)
     ports=[port() for _ in range(3)]
     hub=f"http://127.0.0.1:{ports[0]}"
-    env=dict(os.environ,IOTADB_BIND="127.0.0.1",IOTADB_EPHEMERAL="1",
-             IOTADB_ALLOW_UNAUTHENTICATED="i-understand-every-face-is-open",IOTADB_ENABLE_S3="1",
+    repo="demo/documents"
+    native=pathlib.Path(sys.argv[1]).resolve()
+    def mint(label, mode, repository):
+        path=root/label
+        subprocess.run([str(native.with_name("iotadb-mint-key")),str(root/"keys"),"test",label,str(path),mode,repository],
+                       check=True,stdout=subprocess.DEVNULL)
+        return path.read_text().strip()
+    writer=mint("writer","--dataset-write",repo)
+    reader=mint("reader","--dataset-read",repo)
+    env=dict(os.environ,IOTADB_BIND="127.0.0.1",IOTADB_DATA_DIR=str(root/"data"),
+             IOTADB_KLEIS_DIR=str(root/"keys"),IOTADB_AUTH_TENANT="test",IOTADB_ENABLE_S3="1",
              IOTADB_LAKE_DIR=str(root/"lake"))
-    env.pop("IOTADB_DATA_DIR",None)
+    env.pop("IOTADB_ALLOW_UNAUTHENTICATED",None);env.pop("IOTADB_EPHEMERAL",None)
     server=subprocess.Popen([str(pathlib.Path(sys.argv[1]).resolve()),*map(str,ports)],env=env,
                             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     doc=None
     try:
-        ready(hub+"/readyz",server)
-        api=HfApi(endpoint=hub,token=False)
-        repo="demo/documents"
+        # Scope-limited keys cannot access general readiness routes.
+        for _ in range(200):
+            if server.poll() is not None:raise RuntimeError("server exited")
+            try:
+                with socket.create_connection(("127.0.0.1",ports[0]),timeout=1):break
+            except OSError:time.sleep(.05)
+        else:raise RuntimeError("server readiness timeout")
+        api=HfApi(endpoint=hub,token=writer)
         api.create_repo(repo,repo_type="dataset",private=True)
         body=b"# Native Lorelake source\n\nVerified document contents.\n"
         commit=api.create_commit(repo,repo_type="dataset",commit_message="test",
@@ -51,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp:
         settings.write_text("allow_private_addresses = true\n")
         address=f"127.0.0.1:{port()}"
         env=dict(os.environ,SUPERDOCUMENTS_DATASET_ORIGIN=hub,SUPERDOCUMENTS_DATASET_REPO=repo,
-                 SUPERDOCUMENTS_DATASET_TOKEN="synthetic-local-test-token")
+                 SUPERDOCUMENTS_DATASET_TOKEN=reader)
         doc=subprocess.Popen([str(pathlib.Path(sys.argv[2]).resolve()),"--settings",str(settings),
                               "--bind",address,"--allow-anonymous"],env=env,
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -69,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 raise AssertionError("unpinned or corrupt source accepted")
             except urllib.error.HTTPError as exc:
                 assert exc.code==expected
-        print("PASS actual native iotaDB -> Superdocuments conversion; wrong digest and mutable revision rejected")
+        print("PASS actual scoped native iotaDB -> Superdocuments conversion; wrong digest and mutable revision rejected")
     finally:
         if doc:doc.kill();doc.wait()
         server.kill();server.wait()
