@@ -347,11 +347,13 @@
       "SourceSpec": {
         "type": "object",
         "required": ["kind"],
-        "description": "A source. `http` needs `url`; `file` needs `path` (relative, under an allowed root). s3, gcs, azure_blob and google_drive are named follow-ups and are refused with source_kind_not_supported.",
+        "description": "A source. `http` needs `url`; `file` needs `path` (relative, under an allowed root); `dataset` requires an operator-configured Lorelake repository, an exact 64-character revision, path and SHA-256. s3, gcs, azure_blob and google_drive are named follow-ups and are refused with source_kind_not_supported.",
         "properties": {
-          "kind": { "type": "string", "enum": ["http", "file", "s3", "gcs", "azure_blob", "google_drive"] },
+          "kind": { "type": "string", "enum": ["http", "file", "dataset", "s3", "gcs", "azure_blob", "google_drive"] },
           "url": { "type": "string", "description": "for http" },
-          "path": { "type": "string", "description": "for file: relative to an allowed root" }
+          "path": { "type": "string", "description": "relative file or dataset path" },
+          "revision": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "exact dataset snapshot" },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "expected exact content digest" }
         },
         "additionalProperties": true
       },
