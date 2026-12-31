@@ -255,3 +255,14 @@ access.
   `/capabilities`; requests are refused with `source_kind_not_supported`).
 - A Redis-backed job store for multiple replicas.
 - The five extra renders from item 369 in the output list, once merged.
+
+### Immutable HTTP / RASL sources
+
+The existing HTTP source accepts an optional `sha256` (64 lowercase hex digits)
+and, when pinned, an optional single `filename` for conversion of CID URLs.
+Supply the digest from a trusted manifest, independent of the remote response.
+For example: `{"kind":"http","url":"https://public.example/.well-known/rasl-cache/v1/<cid>","sha256":"<64 lower hex digits>","filename":"report.pdf"}`.
+The existing per-hop SSRF guard, size caps and timeout still apply. A mismatch
+returns `502 source_digest_mismatch` without sending bytes to the parser.
+No private or revocable source is published or cached by this option. Gateway
+cache eligibility is a separate operator policy.
