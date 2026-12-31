@@ -255,3 +255,35 @@ access.
   `/capabilities`; requests are refused with `source_kind_not_supported`).
 - A Redis-backed job store for multiple replicas.
 - The five extra renders from item 369 in the output list, once merged.
+
+### Immutable HTTP / RASL sources
+
+The existing HTTP source accepts an optional `sha256` (64 lowercase hex digits)
+and, when pinned, an optional single `filename` for conversion of CID URLs.
+Supply the digest from a trusted manifest, independent of the remote response.
+For example: `{"kind":"http","url":"https://public.example/.well-known/rasl-cache/v1/<cid>","sha256":"<64 lower hex digits>","filename":"report.pdf"}`.
+The existing per-hop SSRF guard, size caps and timeout still apply. A mismatch
+returns `502 source_digest_mismatch` without sending bytes to the parser.
+No private or revocable source is published or cached by this option. Gateway
+cache eligibility is a separate operator policy.
+
+### Pinned Lorelake dataset source
+
+An operator can configure one trusted dataset repository for a dedicated
+conversion deployment using `SUPERDOCUMENTS_DATASET_ORIGIN`,
+`SUPERDOCUMENTS_DATASET_REPO` (namespace/name), and
+`SUPERDOCUMENTS_DATASET_TOKEN`. All callers permitted to convert on that
+deployment can read the configured dataset: do not use a broad shared
+credential across tenants. The existing address class policy still applies;
+private native addresses require the separate operator opt-in. The source
+refuses redirects, mutable aliases and mismatched file bytes.
+
+```json
+{"source":{"kind":"dataset","revision":"<64 lowercase SHA-256 hex>","path":"doc.md","sha256":"<expected file SHA-256>"},"options":{"output":"markdown"}}
+```
+
+The token is never accepted from conversion request bodies or passed to other
+origins. No extra document storage is created. Reproduce a live native test
+with `python tests/lorelake_roundtrip.py <iotadb-server> <superdocuments-serve>`
+and `huggingface_hub==1.26.0`. Uses synthetic markdown and verifies wrong digest
+and mutable revision rejection.

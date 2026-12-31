@@ -142,7 +142,8 @@ pub fn capabilities(state: &AppState) -> Value {
 
 fn source_kinds() -> Vec<Value> {
     let mut kinds = vec![
-        json!({ "kind": "http", "wired": true, "note": "fetches an http(s) URL bounded by max_source_bytes and fetch_timeout_secs, with an address-class guard on every hop (loopback, private, link-local, unspecified, this-network, multicast and carrier-grade NAT refused unless allow_private_addresses is set)" }),
+        json!({ "kind": "dataset", "wired": std::env::var_os("SUPERDOCUMENTS_DATASET_ORIGIN").is_some() && std::env::var_os("SUPERDOCUMENTS_DATASET_REPO").is_some() && std::env::var_os("SUPERDOCUMENTS_DATASET_TOKEN").is_some(), "note": "one operator-configured Lorelake dataset; immutable SHA-256 revision and file digest required; no redirects" }),
+        json!({ "kind": "http", "wired": true, "note": "fetches an http(s) URL bounded by max_source_bytes and fetch_timeout_secs; optional full sha256 pin and filename for immutable CID URLs, with an address-class guard on every hop (loopback, private, link-local, unspecified, this-network, multicast and carrier-grade NAT refused unless allow_private_addresses is set)" }),
         json!({ "kind": "file", "wired": true, "note": "reads a relative path under an allowed_file_roots entry; `..`, absolute paths and symlinks outside a root are refused" }),
     ];
     for kind in FOLLOW_UP_SOURCE_KINDS {

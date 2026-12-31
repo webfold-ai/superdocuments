@@ -945,6 +945,36 @@ async fn an_allowed_url_is_served_through_the_seam() {
 }
 
 #[tokio::test]
+async fn immutable_http_source_converts_only_digest_pinned_bytes() {
+    let mock_base = spawn_mock(Router::new().route(
+        "/.well-known/rasl-cache/v1/synthetic-cid",
+        get(|| async { "abc" }),
+    )).await;
+    let port: u16 = mock_base.rsplit(':').next().unwrap().parse().unwrap();
+    let resolver = resolver_from(&[(
+        "public.test",
+        vec!["203.0.113.7".parse().unwrap()],
+        vec![SocketAddr::from(([127, 0, 0, 1], port))],
+    )]);
+    let (base, _server) = spawn(state_with_resolver(anonymous(), resolver)).await;
+    let request = |sha256: &str| json!({
+        "source": { "kind": "http", "url": "http://public.test/.well-known/rasl-cache/v1/synthetic-cid",
+                   "sha256": sha256, "filename": "document.md" },
+        "options": { "output": "markdown" }
+    });
+    let client = reqwest::Client::new();
+    let response = client.post(format!("{base}/v1/convert/source"))
+        .json(&request("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+        .send().await.unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    assert!(response.text().await.unwrap().contains("abc"));
+    let (status, body) = json_response(client.post(format!("{base}/v1/convert/source"))
+        .json(&request(&"0".repeat(64))).send().await.unwrap()).await;
+    assert_eq!(status, 502);
+    assert_eq!(body["error"]["code"], "source_digest_mismatch");
+}
+
+#[tokio::test]
 async fn the_source_size_cap_is_enforced_mid_stream() {
     // The mock streams a chunked body with no declared length; the cap (8
     // bytes) must abort the fetch while it streams, not after.
