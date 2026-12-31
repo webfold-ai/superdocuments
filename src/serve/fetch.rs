@@ -277,6 +277,39 @@ pub async fn resolve_source(
             }
             Ok(source)
         }
+        "dataset" => {
+            // A service credential must not become a confused-deputy fetcher:
+            // the operator chooses exactly one origin and one repository.
+            let origin = std::env::var("SUPERDOCUMENTS_DATASET_ORIGIN")
+                .map_err(|_| ApiError::invalid("dataset source is not configured"))?;
+            let repo = std::env::var("SUPERDOCUMENTS_DATASET_REPO")
+                .map_err(|_| ApiError::invalid("dataset source is not configured"))?;
+            let token = std::env::var("SUPERDOCUMENTS_DATASET_TOKEN")
+                .map_err(|_| ApiError::invalid("dataset credential is not configured"))?;
+            let param = |key: &str| params.get(key).and_then(|v| v.as_str())
+                .ok_or_else(|| ApiError::invalid(format!("dataset source needs {key}")));
+            let revision = param("revision")?;
+            let path = param("path")?;
+            let digest = param("sha256")?;
+            let component = |p: &str| !p.is_empty() && p.len() <= 96 && p != "." && p != ".."
+                && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+            let hex = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+            if !hex(revision) || !hex(digest) || path.len() > 1024 || !path.split('/').all(component)
+                || repo.split('/').count() != 2 || !repo.split('/').all(component) || token.is_empty() {
+                return Err(ApiError::invalid("invalid pinned dataset source"));
+            }
+            let origin = parse_source_url(&origin)?;
+            if origin.username() != "" || origin.password().is_some() || origin.query().is_some()
+                || origin.fragment().is_some() || origin.path() != "/"
+                || (origin.scheme() != "https" && !matches!(origin.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))) {
+                return Err(ApiError::invalid("dataset origin must be HTTPS or loopback"));
+            }
+            let url = format!("{}/datasets/{repo}/resolve/{revision}/{path}", origin.as_str().trim_end_matches('/'));
+            let mut source = fetch_http_inner(state, &url, Some(&token)).await?;
+            verify_source_digest(digest, &source.bytes)?;
+            source.filename = path.rsplit('/').next().unwrap().to_owned();
+            Ok(source)
+        }
         "file" => {
             let path = params
                 .get("path")
@@ -317,6 +350,10 @@ fn verify_source_digest(expected: &str, bytes: &[u8]) -> Result<(), ApiError> {
 /// applies per hop, so the total stays bounded by
 /// (max_redirect_hops + 1) x fetch_timeout_secs.
 pub async fn fetch_http(state: &Arc<AppState>, raw: &str) -> Result<FetchedSource, ApiError> {
+    fetch_http_inner(state, raw, None).await
+}
+
+async fn fetch_http_inner(state: &Arc<AppState>, raw: &str, token: Option<&str>) -> Result<FetchedSource, ApiError> {
     let settings = &state.settings;
     let mut url = parse_source_url(raw)?;
     let mut hops = 0usize;
@@ -341,7 +378,9 @@ pub async fn fetch_http(state: &Arc<AppState>, raw: &str) -> Result<FetchedSourc
                 format!("cannot build the http client: {error}"),
             )
         })?;
-        let response = client.get(url.clone()).send().await.map_err(|error| {
+        let request = client.get(url.clone());
+        let request = if let Some(token) = token { request.bearer_auth(token) } else { request };
+        let response = request.send().await.map_err(|error| {
             ApiError::new(
                 StatusCode::BAD_GATEWAY,
                 "upstream_fetch_failed",
@@ -349,6 +388,9 @@ pub async fn fetch_http(state: &Arc<AppState>, raw: &str) -> Result<FetchedSourc
             )
         })?;
         if response.status().is_redirection() {
+            if token.is_some() {
+                return Err(ApiError::new(StatusCode::BAD_GATEWAY, "upstream_fetch_failed", "dataset redirects are refused"));
+            }
             hops += 1;
             if hops > settings.max_redirect_hops {
                 return Err(ApiError::too_many_redirects(settings.max_redirect_hops));
